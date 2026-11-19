@@ -97,6 +97,25 @@ gunzip -c backups/obreiro-AAAA-MM-DD-HHMM.sql.gz \
   | sudo docker compose exec -T db sh -c 'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE"'
 ```
 
+## Ver o banco do servidor
+
+O MySQL não fica exposto na rede. Para abrir no DBeaver do seu computador, publique a porta só dentro do servidor (`127.0.0.1`) e chegue nela por um túnel SSH. No `deploy/compose.override.yaml` do servidor (o git ignora esse arquivo):
+
+```yaml
+services:
+  db:
+    ports:
+      - "127.0.0.1:3317:3306"
+```
+
+```bash
+sudo docker compose up -d db
+```
+
+No DBeaver: Nova conexão › MySQL, aba **SSH** com o host do servidor e o usuário do SSH (`truenas_admin`); na aba principal, `localhost`, porta `3317`, `DB_USER` e `DB_PASSWORD` do `deploy/.env` do servidor, e em Driver properties `allowPublicKeyRetrieval=true`. Sem DBeaver, o túnel também pode ser aberto à mão: `ssh -L 3317:127.0.0.1:3317 truenas_admin@<servidor>` e depois conectar em `localhost:3317`.
+
+São dados reais: prefira só consultar, e faça um backup antes de qualquer alteração.
+
 ## 6. Atualizar
 
 ```bash

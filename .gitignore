@@ -136,3 +136,4 @@ dist
 # Deploy: segredos e backups do servidor
 deploy/.env
 deploy/backups/
+deploy/compose.override.yaml

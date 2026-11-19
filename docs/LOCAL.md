@@ -86,11 +86,39 @@ cd ..
 npm test
 ```
 
-**Ver o banco** (DBeaver, Workbench): o MySQL não fica exposto. Para uma consulta rápida:
+## 5. Ver o banco
+
+Por padrão o MySQL não fica exposto fora do Docker. Para uma consulta rápida no terminal:
 
 ```powershell
 docker compose exec db sh -c 'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE"'
 ```
+
+**DBeaver ou Workbench.** Crie `deploy\compose.override.yaml` (o git ignora esse arquivo; o Compose o lê junto com o `compose.yaml`):
+
+```yaml
+services:
+  db:
+    ports:
+      - "127.0.0.1:3317:3306"
+```
+
+```powershell
+docker compose up -d db
+```
+
+`127.0.0.1` deixa a porta acessível só neste computador. Troque `3317` se estiver ocupada (a 3307 costuma ser de outro MySQL).
+
+Conexão no DBeaver (Nova conexão › MySQL):
+
+| Campo | Valor |
+| --- | --- |
+| Host / Porta | `localhost` / `3317` |
+| Banco | `obreiro_digital` (o `DB_NAME` do `.env`) |
+| Usuário / Senha | `DB_USER` e `DB_PASSWORD` do `deploy\.env` |
+| Driver properties | `allowPublicKeyRetrieval=true` e `useSSL=false` |
+
+Sem o `allowPublicKeyRetrieval`, o MySQL 8.4 recusa a conexão com "Public Key Retrieval is not allowed". Prefira só consultar: alterar dados à mão pode deixar saldos e lançamentos inconsistentes.
 
 ## Comandos úteis
 
