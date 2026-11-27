@@ -3,6 +3,7 @@ import db from '../services/membrosServices.js';
 import verifyJWT from '../middlewares/jwt.js';
 import securityRepository from '../repository/securityRepository.js';
 import { normalizePhone, PhoneValidationError } from '../helpers/phone.js';
+import { LimiteError } from '../services/limitesServices.js';
 
 const routes = express.Router();
 
@@ -20,6 +21,7 @@ routes.post('/', async (request, response) => {
               
     } catch (error) {
         if (error instanceof PhoneValidationError) return response.status(400).json({ message: error.message });
+        if (error instanceof LimiteError) return response.status(error.status).json({ code: error.code, message: error.message });
         response.status(500).json({ error: 'Erro interno.' });
     }
 });

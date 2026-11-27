@@ -9,8 +9,8 @@ import { randomBytes } from 'node:crypto';
 const users = {
   1: { id_user: 1, id_igreja: 10, cargo: 'Pastor' },
   2: { id_user: 2, id_igreja: 20, cargo: 'Pastor' },
-  3: { id_user: 3, id_igreja: 10, cargo: 'Obreiro' },
-  4: { id_user: 4, id_igreja: 30, cargo: 'Obreiro Matriz' },
+  3: { id_user: 3, id_igreja: 10, cargo: 'Ceifeiro' },
+  4: { id_user: 4, id_igreja: 30, cargo: 'Ceifeiro Matriz' },
   5: { id_user: 5, id_igreja: 30, cargo: 'Pastor Matriz' },
 };
 const owners = {
@@ -77,7 +77,7 @@ test('rotas sem regra explícita são negadas por padrão', async () => {
 });
 
 test('conta de usuário só pode ser alterada pelo próprio usuário ou por pastor', async () => {
-  // Obreiro (3) não pode trocar senha/email do pastor (1) da mesma igreja
+  // Ceifeiro (3) não pode trocar senha/email do pastor (1) da mesma igreja
   assert.deepEqual(await runRequest('PUT', '/cadastro/1', 3, { senha: 'nova-senha-123' }), { status: 403, writes: 0 });
   assert.deepEqual(await runRequest('PUT', '/cadastro/1', 3, { email: 'x@example.invalid' }), { status: 403, writes: 0 });
   assert.deepEqual(await runRequest('DELETE', '/cadastro/1', 3), { status: 403, writes: 0 });
@@ -86,7 +86,7 @@ test('conta de usuário só pode ser alterada pelo próprio usuário ou por past
   assert.deepEqual(await runRequest('PUT', '/cadastro/3', 1, { nome: 'Novo nome' }), { status: 200, writes: 1 });
   // Pastor de outra igreja não pode
   assert.deepEqual(await runRequest('PUT', '/cadastro/3', 2, { nome: 'Novo nome' }), { status: 403, writes: 0 });
-  // Obreiro Matriz (4) não pode alterar o Pastor Matriz (5)
+  // Ceifeiro Matriz (4) não pode alterar o Pastor Matriz (5)
   assert.deepEqual(await runRequest('PUT', '/cadastro/5', 4, { senha: 'nova-senha-123' }), { status: 403, writes: 0 });
 });
 
@@ -138,7 +138,7 @@ test('pedido é respondido pela igreja responsável (matriz) e nunca pela filial
   assert.deepEqual(await runRequest('PUT', '/pedido/101/responder', 1, { status_pedido: 'Entregue' }), { status: 403, writes: 0 });
   // Igreja 20 não tem matriz: o próprio pastor responde.
   assert.deepEqual(await runRequest('PUT', '/pedido/201/responder', 2, { status_pedido: 'Entregue' }), { status: 200, writes: 1 });
-  // Igreja 31 é filial da matriz 30: Pastor Matriz e Obreiro Matriz respondem; obreiro comum e outra igreja não.
+  // Igreja 31 é filial da matriz 30: Pastor Matriz e Ceifeiro Matriz respondem; ceifeiro comum e outra igreja não.
   assert.deepEqual(await runRequest('PUT', '/pedido/301/responder', 5, { status_pedido: 'Entregue' }), { status: 200, writes: 1 });
   assert.deepEqual(await runRequest('PUT', '/pedido/301/responder', 4, { status_pedido: 'Entregue' }), { status: 200, writes: 1 });
   assert.deepEqual(await runRequest('PUT', '/pedido/301/responder', 2, { status_pedido: 'Entregue' }), { status: 403, writes: 0 });
@@ -149,7 +149,7 @@ test('pedido é respondido pela igreja responsável (matriz) e nunca pela filial
 });
 
 test('só o Pastor Matriz de uma matriz cria filiais e convida pastores', async () => {
-  // Usuário 5: Pastor Matriz da igreja 30 (sem matriz). Usuário 4: Obreiro Matriz. Usuário 1: Pastor da filial 10.
+  // Usuário 5: Pastor Matriz da igreja 30 (sem matriz). Usuário 4: Ceifeiro Matriz. Usuário 1: Pastor da filial 10.
   assert.deepEqual(await runRequest('POST', '/igreja/filial', 5, { nome: 'Filial' }), { status: 200, writes: 1 });
   assert.deepEqual(await runRequest('POST', '/igreja/filial', 4, { nome: 'Filial' }), { status: 403, writes: 0 });
   assert.deepEqual(await runRequest('POST', '/igreja/filial', 1, { nome: 'Filial' }), { status: 403, writes: 0 });

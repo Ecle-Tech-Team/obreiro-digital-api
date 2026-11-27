@@ -9,6 +9,7 @@ import { incrementRateLimit } from './repository/rateLimitStore.js';
 import { tokenSecret } from './helpers/tokenSecret.js';
 import database from './repository/connection.js';
 import { originAllowed } from './helpers/origin.js';
+import cobranca from './services/cobrancaServices.js';
 
 tokenSecret();
 
@@ -55,6 +56,7 @@ const limits = {
     cep: createRateLimiter({ max: 30, windowMs: 60 * 60_000, store: incrementRateLimit }),
     report: createRateLimiter({ max: 5, windowMs: 60 * 60_000, store: incrementRateLimit }),
     convite: createRateLimiter({ max: 30, windowMs: 60 * 60_000, store: incrementRateLimit }),
+    assinatura: createRateLimiter({ max: 20, windowMs: 60 * 60_000, store: incrementRateLimit }),
 };
 api.use((request, response, next) => {
     if (request.method !== 'POST') return next();
@@ -70,6 +72,8 @@ api.use((request, response, next) => {
         || (request.path.startsWith('/cep/') && request.method === 'POST')
         || (request.path === '/igreja' && request.method === 'POST')
         || (request.path === '/convite/validar' && request.method === 'POST')
+        // Webhook do provedor de pagamento: autenticado pelo token do próprio webhook.
+        || (request.path === '/webhooks/asaas' && request.method === 'POST')
         || (request.path === '/cadastro' && request.method === 'POST' && (!!request.body?.registration_token || !!request.body?.convite_token));
     if (publicRoute) return next();
     return verifyJWT(request, response, next);
@@ -90,6 +94,13 @@ const port = Number(process.env.API_PORT || 3333);
 const server = api.listen(port, () => {
     console.log(`API ouvindo na porta ${port}`);
 });
+
+// Conferência das assinaturas com o Asaas: 1 minuto depois de subir e depois a cada 24 h.
+if (process.env.ASAAS_API_KEY && process.env.NODE_ENV !== 'test') {
+    const conferir = () => cobranca.conferir().catch(error => console.error('Falha na conferência com o Asaas:', error));
+    setTimeout(conferir, 60_000).unref();
+    setInterval(conferir, 24 * 60 * 60_000).unref();
+}
 
 // docker stop envia SIGTERM: termina as requisições em andamento e fecha o pool.
 for (const signal of ['SIGTERM', 'SIGINT']) {

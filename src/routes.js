@@ -15,6 +15,8 @@ import recLogin from './controllers/recoverLogin.js';
 import aviso from './controllers/avisosController.js';
 import mover from  './controllers/movimentacaoController.js';
 import convite from './controllers/conviteController.js';
+import assinatura from './controllers/assinaturaController.js';
+import webhooks from './controllers/webhookController.js';
 
 const route = express();
 
@@ -34,6 +36,8 @@ route.use('/report', report);
 route.use('/avisos', aviso);
 route.use('/mover', mover)
 route.use('/convite', convite);
+route.use('/assinatura', assinatura);
+route.use('/webhooks', webhooks);
 
 //http://localhost:3333/(routes)
 

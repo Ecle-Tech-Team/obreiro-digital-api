@@ -1,4 +1,5 @@
 import banco from '../repository/connection.js';
+import { garantirLimite, matrizDe } from './limitesServices.js';
 
 async function createMembro(cod_membro, nome, numero, birth, novo_convertido, id_departamento, id_igreja) {
 
@@ -6,9 +7,18 @@ async function createMembro(cod_membro, nome, numero, birth, novo_convertido, id
 
     const values = [cod_membro, nome, numero, birth, novo_convertido, id_departamento, id_igreja];
 
+    // Respeita o limite de membros do plano (contado na rede toda) na mesma transação do cadastro.
     const conn = await banco.connect();
-    try { await conn.query(sql, values); }
-    finally { await conn.end(); }
+    try {
+        await conn.beginTransaction();
+        const id_matriz = await matrizDe(conn, id_igreja);
+        if (id_matriz) await garantirLimite(conn, id_matriz, 'membro');
+        await conn.query(sql, values);
+        await conn.commit();
+    } catch (error) {
+        await conn.rollback();
+        throw error;
+    } finally { await conn.end(); }
 }
 
 async function selectDepartamentos(id_igreja) {

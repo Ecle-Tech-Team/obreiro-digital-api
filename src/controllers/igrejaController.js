@@ -4,6 +4,7 @@ import verifyJWT from '../middlewares/jwt.js';
 import { generateRegistrationToken } from '../helpers/userFeatures.js';
 import securityRepository from '../repository/securityRepository.js';
 import filiais, { FilialError } from '../services/filialServices.js';
+import { LimiteError } from '../services/limitesServices.js';
 
 const routes = express.Router();
 
@@ -37,6 +38,7 @@ routes.post('/filial', async (request, response) => {
         response.status(201).json({ message: 'Filial cadastrada.', id_igreja });
     } catch (error) {
         if (error instanceof FilialError) return response.status(error.status).json({ message: error.message });
+        if (error instanceof LimiteError) return response.status(error.status).json({ code: error.code, message: error.message });
         response.status(500).json({ message: 'Erro interno.' });
     }
 });

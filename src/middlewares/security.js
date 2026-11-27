@@ -7,8 +7,9 @@ const recordTables = Object.freeze({
 
 const isId = value => /^(?:[1-9]\d*)$/.test(String(value ?? ''));
 const pastor = user => user.cargo === 'Pastor' || user.cargo === 'Pastor Matriz';
-const matriz = user => user.cargo === 'Pastor Matriz' || user.cargo === 'Obreiro Matriz';
+const matriz = user => user.cargo === 'Pastor Matriz' || user.cargo === 'Ceifeiro Matriz';
 import { verifyRegistrationToken } from '../helpers/userFeatures.js';
+import { situacao, leitura } from '../helpers/assinatura.js';
 
 export function createSecurityGate(repository) {
   return async (request, response, next) => {
@@ -16,6 +17,8 @@ export function createSecurityGate(repository) {
       const parts = request.path.split('/').filter(Boolean);
       const [module, first, second] = parts;
       if (!module || (module === 'login' && first !== 'logout') || module === 'cep' || module === 'recuperarLogin') return next();
+      // Webhook do Asaas: o próprio controller confere o token do provedor.
+      if (module === 'webhooks' && request.method === 'POST' && first === 'asaas' && parts.length === 2) return next();
       // Cadastro público de igreja: só o caminho exato /igreja (filiais exigem login).
       if (module === 'igreja' && request.method === 'POST' && parts.length === 1 && !request.user) return next();
       if (module === 'convite' && request.method === 'POST' && first === 'validar' && parts.length === 2) return next();
@@ -43,6 +46,14 @@ export function createSecurityGate(repository) {
       }
       request.user = { ...request.user, ...user };
       if (module === 'login' && first === 'logout') return next();
+      // Assinatura vencida: a igreja só consulta. Continuam abertos a tela de assinatura, o relato de
+      // erro e a troca dos dados da própria conta (ex.: senha).
+      const propriaConta = module === 'cadastro' && request.method === 'PUT' && Number(first) === Number(user.id_user);
+      if (!leitura(request.method) && module !== 'assinatura' && module !== 'report' && !propriaConta && repository.getSubscription) {
+        if (situacao(await repository.getSubscription(user.id_igreja)).acesso === 'leitura') {
+          return response.status(402).json({ code: 'ASSINATURA_INATIVA', message: 'A assinatura do Ceifeiro desta igreja não está ativa. Dá para consultar tudo, mas não criar, editar ou excluir.' });
+        }
+      }
       const own = Number(user.id_igreja);
       const allowedChurch = async (id, allowBranch = false) => {
         if (!isId(id)) return false;
@@ -74,7 +85,7 @@ export function createSecurityGate(repository) {
           if (request.body.cargo?.includes('Matriz') && !matriz(user)) return deny();
           return next();
         }
-        if (first === 'obreiros') return sameChurch(second);
+        if (first === 'ceifeiros') return sameChurch(second);
         if (first === 'matriz') return await allowedChurch(second, true) ? next() : deny();
         if (request.method === 'GET' && parts.length === 1) return next();
         if (request.method === 'PUT' || request.method === 'DELETE') {
@@ -163,6 +174,14 @@ export function createSecurityGate(repository) {
         if (request.method === 'PUT' || request.method === 'DELETE') return record(recordTables[module][0], first);
       }
       // Rotas que usam apenas a identidade do próprio usuário (request.user).
+      if (module === 'assinatura') {
+        if (request.method === 'GET' && (parts.length === 1 || (parts.length === 2 && first === 'planos'))) return next();
+        // Contratar, cancelar e ver faturas: só o Pastor Matriz da própria matriz.
+        const gerente = async () => user.cargo === 'Pastor Matriz' && (await repository.getChurch(own))?.id_matriz == null;
+        if (request.method === 'GET' && parts.length === 2 && first === 'faturas') return await gerente() ? next() : deny();
+        if (request.method === 'POST' && parts.length === 2 && (first === 'checkout' || first === 'cancelar')) return await gerente() ? next() : deny();
+        return deny();
+      }
       if (module === 'report' && request.method === 'POST' && parts.length === 1) return next();
       if (module === 'cadastro' && request.method === 'GET' && first === 'cadastro' && (parts.length === 2 || (parts.length === 3 && second === 'igreja'))) return next();
       // Negar por padrão: rota nova precisa de regra explícita aqui.

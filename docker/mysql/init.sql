@@ -25,7 +25,7 @@ CREATE TABLE igreja (
     FOREIGN KEY (id_matriz) REFERENCES igreja(id_igreja) ON DELETE SET NULL
 );
 
--- USUÁRIOS DA IGREJA (PASTORES, OBREIROS)
+-- USUÁRIOS DA IGREJA (PASTORES, CEIFEIROS)
 CREATE TABLE user (
     id_user INT AUTO_INCREMENT PRIMARY KEY,
     cod_membro VARCHAR(16) NOT NULL,
@@ -34,7 +34,7 @@ CREATE TABLE user (
     senha VARCHAR(255) NOT NULL,
     session_version INT UNSIGNED NOT NULL DEFAULT 0,
     birth DATE NOT NULL,
-    cargo ENUM('Pastor', 'Obreiro', 'Pastor Matriz', 'Obreiro Matriz') NOT NULL,
+    cargo ENUM('Pastor', 'Ceifeiro', 'Pastor Matriz', 'Ceifeiro Matriz') NOT NULL,
     id_igreja INT,
     FOREIGN KEY (id_igreja) REFERENCES igreja(id_igreja)
 );
@@ -197,6 +197,66 @@ CREATE TABLE password_resets (
   FOREIGN KEY (id_user) REFERENCES user(id_user) ON DELETE CASCADE
 );
 
+-- Assinatura do Ceifeiro: uma por matriz; as filiais usam a da matriz. Datas em UTC.
+-- Planos de lançamento: ajuste preços e limites aqui (ou com UPDATE) antes de cobrar.
+CREATE TABLE planos (
+  codigo VARCHAR(30) PRIMARY KEY,
+  nome VARCHAR(80) NOT NULL,
+  descricao VARCHAR(200) NOT NULL,
+  preco_mensal DECIMAL(10,2) NOT NULL,
+  max_filiais INT NULL,              -- NULL = sem limite
+  max_membros INT NULL,              -- NULL = sem limite
+  suporte VARCHAR(80) NULL,
+  recursos JSON NULL,                -- o que o card lista além dos limites ({"t": texto, "breve": true})
+  ordem TINYINT NOT NULL DEFAULT 0,
+  ativo TINYINT(1) NOT NULL DEFAULT 1
+);
+
+INSERT INTO planos (codigo, nome, descricao, preco_mensal, max_filiais, max_membros, suporte, recursos, ordem) VALUES
+  ('semente', 'Semente', 'Igreja pequena ou começando', 29.90, 0, 150, 'Suporte por email',
+    JSON_ARRAY(JSON_OBJECT('t', 'Membros, visitantes e departamentos'), JSON_OBJECT('t', 'Eventos, avisos e telão'), JSON_OBJECT('t', 'Financeiro, relatório e estoque')), 1),
+  ('essencial', 'Essencial', 'Igreja com poucas congregações', 49.90, 3, 300, 'Suporte por email',
+    JSON_ARRAY(JSON_OBJECT('t', 'Tudo do Semente'), JSON_OBJECT('t', 'Filiais, convite de pastor e movimentação'), JSON_OBJECT('t', 'Eventos e avisos globais, pedidos à matriz')), 2),
+  ('crescer', 'Crescer', 'Igreja com várias congregações', 89.90, 10, NULL, 'Suporte por email e WhatsApp',
+    JSON_ARRAY(JSON_OBJECT('t', 'Tudo do Essencial'), JSON_OBJECT('t', 'Relatório consolidado da rede', 'breve', true), JSON_OBJECT('t', 'Perfis de acesso (tesoureiro, secretário)', 'breve', true)), 3),
+  ('rede', 'Rede', 'Campo, ministério ou convenção', 199.90, NULL, NULL, 'Suporte prioritário por WhatsApp',
+    JSON_ARRAY(JSON_OBJECT('t', 'Tudo do Crescer'), JSON_OBJECT('t', 'Portal do membro', 'breve', true), JSON_OBJECT('t', 'Acima de 50 filiais, combinamos o plano')), 4)
+AS novo
+ON DUPLICATE KEY UPDATE nome = novo.nome, descricao = novo.descricao, preco_mensal = novo.preco_mensal, max_filiais = novo.max_filiais,
+  max_membros = novo.max_membros, suporte = novo.suporte, recursos = novo.recursos, ordem = novo.ordem, ativo = 1;
+
+CREATE TABLE assinaturas (
+  id_igreja INT PRIMARY KEY,         -- a matriz
+  plano VARCHAR(30) NULL,            -- plano pago (o que vale agora)
+  plano_pendente VARCHAR(30) NULL,   -- escolhido, vale quando a fatura com o novo valor for paga
+  pendente_valor DECIMAL(10,2) NULL,
+  pendente_desde DATETIME NULL,
+  status ENUM('teste', 'ativa', 'atrasada', 'cancelada', 'cortesia') NOT NULL,
+  teste_fim DATETIME NULL,           -- fim do teste grátis
+  periodo_fim DATETIME NULL,         -- até quando está pago
+  atraso_desde DATETIME NULL,        -- primeira cobrança vencida sem pagamento
+  provedor VARCHAR(20) NULL,         -- ex.: asaas
+  provedor_cliente VARCHAR(64) NULL,
+  provedor_assinatura VARCHAR(64) NULL UNIQUE,
+  criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  atualizado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  FOREIGN KEY (id_igreja) REFERENCES igreja(id_igreja) ON DELETE CASCADE,
+  FOREIGN KEY (plano) REFERENCES planos(codigo),
+  CONSTRAINT fk_assinaturas_plano_pendente FOREIGN KEY (plano_pendente) REFERENCES planos(codigo)
+);
+
+-- Avisos (webhooks) do provedor de pagamento já processados. O id do evento é único:
+-- um aviso reenviado é ignorado. Guarda só o necessário para auditoria.
+CREATE TABLE assinatura_eventos (
+  id_evento VARCHAR(120) PRIMARY KEY,
+  provedor VARCHAR(20) NOT NULL,
+  evento VARCHAR(60) NOT NULL,
+  id_igreja INT NULL,
+  referencia VARCHAR(64) NULL,       -- cobrança ou assinatura no provedor
+  recebido_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_assinatura_eventos_igreja (id_igreja)
+);
+
 -- MIGRATIONS: este schema já inclui todas as migrations abaixo.
 -- Novas migrations são aplicadas com "npm run migrate" na API.
 CREATE TABLE schema_migrations (
@@ -211,4 +271,9 @@ INSERT INTO schema_migrations (name) VALUES
     ('005_unique_balance_church.sql'),
     ('006_member_phone_text.sql'),
     ('007_convites.sql'),
-    ('008_password_resets.sql');
+    ('008_password_resets.sql'),
+    ('009_cargo_ceifeiro.sql'),
+    ('010_assinaturas.sql'),
+    ('011_assinatura_eventos.sql'),
+    ('012_plano_pendente.sql'),
+    ('013_planos_lancamento.sql');
