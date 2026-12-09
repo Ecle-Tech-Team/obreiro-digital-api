@@ -58,6 +58,34 @@ async function updateMembro(id_membro, cod_membro, nome, numero, birth, novo_con
     finally { await conn.end(); }
 }
 
+// Aniversariantes de um mês (1 a 12) na igreja, em ordem de dia. A data vai como texto
+// (AAAA-MM-DD): DATE não tem fuso, e um Date em UTC mostraria o dia anterior no Brasil.
+async function selectAniversariantes(id_igreja, mes) {
+    const sql = `SELECT m.id_membro, m.nome, m.numero, DATE_FORMAT(m.birth, '%Y-%m-%d') AS birth, d.nome AS departamento
+                 FROM membro m LEFT JOIN departamentos d ON d.id_departamento = m.id_departamento
+                 WHERE m.id_igreja = ? AND MONTH(m.birth) = ?
+                 ORDER BY DAY(m.birth), m.nome`;
+    const conn = await banco.connect();
+    try { const [rows] = await conn.query(sql, [id_igreja, mes]); return rows; }
+    finally { await conn.end(); }
+}
+
+// Dados da carteirinha: membro, departamento, igreja e o pastor responsável (o Pastor Matriz,
+// se houver, senão o primeiro pastor cadastrado na igreja do membro).
+async function selectCarteirinha(id_membro, id_igreja) {
+    const sql = `SELECT m.id_membro, m.nome, m.cod_membro, DATE_FORMAT(m.birth, '%Y-%m-%d') AS birth,
+                        d.nome AS departamento, i.nome AS igreja,
+                        (SELECT u.nome FROM user u WHERE u.id_igreja = m.id_igreja AND u.cargo IN ('Pastor', 'Pastor Matriz')
+                          ORDER BY u.cargo = 'Pastor Matriz' DESC, u.id_user LIMIT 1) AS pastor
+                 FROM membro m
+                 JOIN igreja i ON i.id_igreja = m.id_igreja
+                 LEFT JOIN departamentos d ON d.id_departamento = m.id_departamento
+                 WHERE m.id_membro = ? AND m.id_igreja = ?`;
+    const conn = await banco.connect();
+    try { const [rows] = await conn.query(sql, [id_membro, id_igreja]); return rows[0] ?? null; }
+    finally { await conn.end(); }
+}
+
 async function selectMembro(id_igreja) {
     const sql = "SELECT * FROM membro WHERE id_igreja = ?";
 
@@ -141,4 +169,5 @@ async function deleteMembro(id_membro, id_igreja) {
     }
 }
 
-export default {createMembro, countMembros, updateMembro, selectMembro, selectMembroOnly, getIgrejas, selectDepartamentos, selectMembrosPorMatriz, deleteMembro};
+export default {
+    selectAniversariantes, selectCarteirinha, createMembro, countMembros, updateMembro, selectMembro, selectMembroOnly, getIgrejas, selectDepartamentos, selectMembrosPorMatriz, deleteMembro};

@@ -113,11 +113,13 @@ CREATE TABLE financas (
     categoria ENUM('Oferta Simples', 'Dízimo', 'Oferta Especial', 'Contribuição para Missões', 'Contribuição para Obras') NOT NULL,
     valor DECIMAL(10, 2) NOT NULL,
     descricao TEXT NOT NULL,
+    id_membro INT NULL,
     data DATE NOT NULL,
     id_saldo INT,
     id_igreja INT,
     FOREIGN KEY (id_saldo) REFERENCES saldo (id_saldo),
-    FOREIGN KEY (id_igreja) REFERENCES igreja(id_igreja)
+    FOREIGN KEY (id_igreja) REFERENCES igreja(id_igreja),
+    CONSTRAINT fk_financas_membro FOREIGN KEY (id_membro) REFERENCES membro(id_membro) ON DELETE SET NULL
 );
 
 -- ESTOQUE
@@ -276,4 +278,5 @@ INSERT INTO schema_migrations (name) VALUES
     ('010_assinaturas.sql'),
     ('011_assinatura_eventos.sql'),
     ('012_plano_pendente.sql'),
-    ('013_planos_lancamento.sql');
+    ('013_planos_lancamento.sql'),
+    ('014_financas_contribuinte.sql');

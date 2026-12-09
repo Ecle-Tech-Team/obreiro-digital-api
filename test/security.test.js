@@ -167,3 +167,23 @@ test('validar e aceitar convite são públicos; o resto exige login', async () =
   assert.deepEqual(await runRequest('GET', '/convite/validar', undefined), { status: 401, writes: 0 });
   assert.deepEqual(await runRequest('POST', '/convite', undefined, { id_igreja: 31 }), { status: 401, writes: 0 });
 });
+
+test('carteirinha: só membro da própria igreja', async () => {
+  assert.deepEqual(await runRequest('GET', '/membro/101/carteirinha'), { status: 401, writes: 0 });
+  assert.deepEqual(await runRequest('GET', '/membro/101/carteirinha', 3), { status: 200, writes: 1 });
+  assert.deepEqual(await runRequest('GET', '/membro/201/carteirinha', 3), { status: 403, writes: 0 });
+});
+
+test('recibo: só pastor, só lançamento da própria igreja', async () => {
+  assert.deepEqual(await runRequest('GET', '/financas/recibo/101'), { status: 401, writes: 0 });
+  assert.deepEqual(await runRequest('GET', '/financas/recibo/101', 1), { status: 200, writes: 1 });
+  assert.deepEqual(await runRequest('GET', '/financas/recibo/101', 3), { status: 403, writes: 0 });
+  assert.deepEqual(await runRequest('GET', '/financas/recibo/201', 1), { status: 403, writes: 0 });
+  assert.deepEqual(await runRequest('GET', '/financas/recibo/101/x', 1), { status: 403, writes: 0 });
+});
+
+test('aniversariantes: qualquer usuário logado, só a própria igreja (sem id na rota)', async () => {
+  assert.deepEqual(await runRequest('GET', '/membro/aniversariantes/12'), { status: 401, writes: 0 });
+  assert.deepEqual(await runRequest('GET', '/membro/aniversariantes/12', 3), { status: 200, writes: 1 });
+  assert.deepEqual(await runRequest('GET', '/membro/aniversariantes/12/20', 1), { status: 403, writes: 0 });
+});

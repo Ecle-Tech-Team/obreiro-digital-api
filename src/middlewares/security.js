@@ -73,6 +73,7 @@ export function createSecurityGate(repository) {
         if (!pastor(user)) return deny();
         if (request.method === 'POST') return sameChurch(request.body.id_igreja);
         if (first === 'saldo') return sameChurch(second);
+        if (request.method === 'GET' && first === 'recibo') return parts.length === 3 ? record('financas', second) : deny();
         if (request.method === 'GET') return sameChurch(first);
         if (request.method === 'PUT') {
           if (!await allowedChurch(second) || !isId(first)) return deny();
@@ -155,6 +156,8 @@ export function createSecurityGate(repository) {
         if (module === 'membro' && request.method === 'POST' && request.body.id_departamento && Number(await repository.getOwner('departamentos', request.body.id_departamento)) !== own) return deny();
         if (request.method === 'POST') return next();
         if (module === 'membro' && first === 'membro' && second === 'igreja') return next();
+        // Aniversariantes: a rota usa a igreja do próprio usuário.
+        if (module === 'membro' && request.method === 'GET' && first === 'aniversariantes' && parts.length === 3) return next();
         if (first === 'igreja' && second && module === 'membro') return sameChurch(second);
         if (first === 'count') return sameChurch(parts.at(-1));
         if (first === 'semana') {

@@ -29,6 +29,7 @@ const alreadyApplied = {
   '011_assinatura_eventos.sql': async db => !!(await table(db, 'assinatura_eventos')),
   '012_plano_pendente.sql': async db => !!(await column(db, 'assinaturas', 'plano_pendente')),
   '013_planos_lancamento.sql': async db => !!(await column(db, 'planos', 'max_membros')),
+  '014_financas_contribuinte.sql': async db => !!(await column(db, 'financas', 'id_membro')),
   '006_member_phone_text.sql': async db => {
     const [rows] = await db.query("SELECT DATA_TYPE FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'membro' AND column_name = 'numero'");
     return rows[0]?.DATA_TYPE === 'varchar';

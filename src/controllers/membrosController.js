@@ -4,6 +4,7 @@ import verifyJWT from '../middlewares/jwt.js';
 import securityRepository from '../repository/securityRepository.js';
 import { normalizePhone, PhoneValidationError } from '../helpers/phone.js';
 import { LimiteError } from '../services/limitesServices.js';
+import importacao, { ImportacaoError } from '../services/importacaoServices.js';
 
 const routes = express.Router();
 
@@ -62,6 +63,46 @@ routes.get('/departamentos', async (request, response) => {
         response.status(500).send('Erro interno.')
     }
 })
+
+// Importação por planilha (o navegador lê o arquivo e manda as linhas). conferir não salva nada;
+// importar grava as linhas prontas na igreja de quem está logado.
+const importacaoFalhou = (response, error) => {
+    if (error instanceof ImportacaoError) return response.status(error.status).json({ message: error.message });
+    console.error('Erro na importação de membros:', error);
+    return response.status(500).json({ message: 'Erro interno.' });
+};
+routes.post('/importar/conferir', async (request, response) => {
+    try { response.status(200).json(await importacao.conferir(request.user, request.body?.linhas)); }
+    catch (error) { importacaoFalhou(response, error); }
+});
+routes.post('/importar', async (request, response) => {
+    try { response.status(201).json(await importacao.importar(request.user, request.body?.linhas)); }
+    catch (error) { importacaoFalhou(response, error); }
+});
+
+// Aniversariantes do mês (1 a 12) na igreja de quem está logado.
+routes.get('/aniversariantes/:mes', async (request, response) => {
+    const mes = Number(request.params.mes);
+    if (!Number.isInteger(mes) || mes < 1 || mes > 12) return response.status(400).json({ message: 'Mês inválido.' });
+    try {
+        response.status(200).json(await db.selectAniversariantes(request.user.id_igreja, mes));
+    } catch (error) {
+        response.status(500).json({ message: 'Erro interno.' });
+    }
+});
+
+// Carteirinha de um membro da igreja de quem está logado (o portão já confere o dono do membro).
+routes.get('/:id_membro/carteirinha', async (request, response) => {
+    const id = Number(request.params.id_membro);
+    if (!Number.isInteger(id) || id < 1) return response.status(400).json({ message: 'Membro inválido.' });
+    try {
+        const dados = await db.selectCarteirinha(id, request.user.id_igreja);
+        if (!dados) return response.status(404).json({ message: 'Membro não encontrado.' });
+        response.status(200).json(dados);
+    } catch (error) {
+        response.status(500).json({ message: 'Erro interno.' });
+    }
+});
 
 routes.get('/:id_membro', async (request, response) => {
     try{

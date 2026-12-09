@@ -38,7 +38,10 @@ api.get('/health', async (_request, response) => {
     }
 });
 
-api.use(express.json({ limit: '100kb' }));
+// A importação de membros manda até 2.000 linhas de planilha; o resto da API fica em 100 kB.
+const jsonPadrao = express.json({ limit: '100kb' });
+const jsonImportacao = express.json({ limit: '1mb' });
+api.use((request, response, next) => (request.path.startsWith('/membro/importar') ? jsonImportacao : jsonPadrao)(request, response, next));
 
 api.use(cors((request, callback) => {
     const origin = request.headers.origin;
