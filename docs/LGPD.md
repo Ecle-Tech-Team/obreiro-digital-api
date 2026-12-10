@@ -24,7 +24,8 @@ bases legais, valide os pontos marcados com **⚖** com um advogado especializad
 |---|---|---|
 | `user` | nome, e-mail, nascimento, cargo, senha (hash) | conta de quem usa o sistema |
 | `membro` | nome, celular, nascimento, novo convertido, departamento | **sensível**: revela convicção religiosa (art. 5º, II) |
-| `visitante` | nome, se é cristão, igreja e ministério de origem, data da visita, quem convidou | **sensível** (`cristao`, `congregacao`) |
+| `visitante` | nome, celular, se é cristão, igreja e ministério de origem, data da visita, quem convidou, etapa do acompanhamento | **sensível** (`cristao`, `congregacao`) |
+| `visitante_contato` | tipo do contato, anotação livre, data e quem registrou | anotação pode conter dado pessoal; apagada junto com o visitante |
 | `financas` | valor, data, categoria, contribuinte | dízimo e oferta ligados a um membro: dado financeiro ligado a dado religioso |
 | `informe_envio` | quando o informe foi enviado e o total enviado | |
 | `carta` | tipo, igreja de destino, observação, validade e quem assinou | **sensível** (vínculo com a igreja); apagada junto com o membro |

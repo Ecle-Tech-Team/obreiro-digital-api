@@ -1,7 +1,9 @@
 import banco from '../repository/connection.js';
 import { garantirLimite, matrizDe } from './limitesServices.js';
+import { virarMembro } from './acompanhamentoServices.js';
 
-async function createMembro(cod_membro, nome, numero, birth, novo_convertido, id_departamento, id_igreja, consentimento = null, responsavel = null) {
+// vinculo: quando o membro vem de um visitante ({ id_visitante, id_user, autor, hoje }), o visitante passa a "Virou membro".
+async function createMembro(cod_membro, nome, numero, birth, novo_convertido, id_departamento, id_igreja, consentimento = null, responsavel = null, vinculo = null) {
 
     const sql = "INSERT INTO membro(cod_membro, nome, numero, birth, novo_convertido, id_departamento, id_igreja, responsavel, consentimento_em, consentimento_forma) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
@@ -13,8 +15,10 @@ async function createMembro(cod_membro, nome, numero, birth, novo_convertido, id
         await conn.beginTransaction();
         const id_matriz = await matrizDe(conn, id_igreja);
         if (id_matriz) await garantirLimite(conn, id_matriz, 'membro');
-        await conn.query(sql, values);
+        const [res] = await conn.query(sql, values);
+        if (vinculo) await virarMembro(conn, { ...vinculo, id_igreja, id_membro: res.insertId });
         await conn.commit();
+        return res.insertId;
     } catch (error) {
         await conn.rollback();
         throw error;

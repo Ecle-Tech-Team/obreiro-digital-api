@@ -117,6 +117,9 @@ export function createSecurityGate(repository) {
         return record(table, id, true);
       }
       if (module === 'visitante') {
+        // Acompanhamento: a lista usa a igreja da sessão; o contato precisa ser de visitante da própria igreja.
+        if (request.method === 'GET' && first === 'acompanhamento') return parts.length === 2 ? next() : deny();
+        if (request.method === 'POST' && second === 'contato') return parts.length === 3 ? record('visitante', first) : deny();
         if (request.method === 'POST') {
           if (!await allowedChurch(request.body.id_igreja)) return deny();
           if (request.body.convidado_por && Number(await repository.getOwner('membro', request.body.convidado_por)) !== own) return deny();
@@ -162,6 +165,7 @@ export function createSecurityGate(repository) {
         if ((module === 'evento' || module === 'avisos') && request.method === 'POST' && request.body.is_global && user.cargo !== 'Pastor Matriz') return deny();
         if ((module === 'evento' || module === 'avisos') && ['PUT', 'DELETE'].includes(request.method) && !pastor(user)) return deny();
         if (module === 'membro' && request.method === 'POST' && request.body.id_departamento && Number(await repository.getOwner('departamentos', request.body.id_departamento)) !== own) return deny();
+        if (module === 'membro' && request.method === 'POST' && request.body.id_visitante != null && Number(await repository.getOwner('visitante', request.body.id_visitante)) !== own) return deny();
         if (request.method === 'POST') return next();
         if (module === 'membro' && first === 'membro' && second === 'igreja') return next();
         // Aniversariantes: a rota usa a igreja do próprio usuário.

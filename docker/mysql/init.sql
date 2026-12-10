@@ -83,8 +83,13 @@ CREATE TABLE visitante (
     id_igreja INT,
     consentimento_em DATE NULL,
     consentimento_forma VARCHAR(20) NULL,
+    celular VARCHAR(20) NULL,
+    etapa ENUM('prim', 'cont', 'volt', 'memb') NOT NULL DEFAULT 'prim', -- acompanhamento (018)
+    id_membro_criado INT NULL,                                           -- membro criado a partir do visitante
+    membro_em DATE NULL,
     FOREIGN KEY (id_membro) REFERENCES membro(id_membro),
-    FOREIGN KEY (id_igreja) REFERENCES igreja(id_igreja)
+    FOREIGN KEY (id_igreja) REFERENCES igreja(id_igreja),
+    CONSTRAINT fk_visitante_membro_criado FOREIGN KEY (id_membro_criado) REFERENCES membro(id_membro) ON DELETE SET NULL
 );
 
 -- EVENTOS
@@ -314,6 +319,21 @@ CREATE TABLE carta (
   CONSTRAINT fk_carta_user FOREIGN KEY (id_user) REFERENCES user(id_user) ON DELETE SET NULL
 );
 
+-- CONTATOS COM VISITANTES (018)
+CREATE TABLE visitante_contato (
+  id_contato INT AUTO_INCREMENT PRIMARY KEY,
+  id_visitante INT NOT NULL,
+  tipo ENUM('ligacao', 'whatsapp', 'visita', 'voltou', 'membro') NOT NULL,
+  nota VARCHAR(500) NULL,
+  data DATE NOT NULL,             -- calendário de Brasília
+  id_user INT NULL,
+  autor VARCHAR(150) NULL,        -- nome de quem registrou, mantido se a conta for removida
+  criado_em DATETIME NOT NULL,
+  INDEX idx_visitante_contato (id_visitante, criado_em),
+  CONSTRAINT fk_visitante_contato_visitante FOREIGN KEY (id_visitante) REFERENCES visitante(id_visitante) ON DELETE CASCADE,
+  CONSTRAINT fk_visitante_contato_user FOREIGN KEY (id_user) REFERENCES user(id_user) ON DELETE SET NULL
+);
+
 -- MIGRATIONS: este schema já inclui todas as migrations abaixo.
 -- Novas migrations são aplicadas com "npm run migrate" na API.
 CREATE TABLE schema_migrations (
@@ -337,4 +357,5 @@ INSERT INTO schema_migrations (name) VALUES
     ('014_financas_contribuinte.sql'),
     ('015_informe_envio.sql'),
     ('016_lgpd.sql'),
-    ('017_cartas.sql');
+    ('017_cartas.sql'),
+    ('018_visitante_acompanhamento.sql');

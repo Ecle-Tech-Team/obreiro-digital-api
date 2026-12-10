@@ -6,6 +6,7 @@ import { normalizePhone, PhoneValidationError } from '../helpers/phone.js';
 import { LimiteError } from '../services/limitesServices.js';
 import importacao, { ImportacaoError } from '../services/importacaoServices.js';
 import auditoria from '../services/auditoriaServices.js';
+import { AcompanhamentoError } from '../services/acompanhamentoServices.js';
 import { ConsentimentoError, hojeBrasilia, lerConsentimento, lerResponsavel } from '../helpers/consentimento.js';
 
 const routes = express.Router();
@@ -20,12 +21,17 @@ routes.post('/', async (request, response) => {
         const consentimento = lerConsentimento(request.body, { obrigatorio: true });
         const responsavel = lerResponsavel(request.body, birth, consentimento);
         
-        await db.createMembro(cod_membro, nome, normalizePhone(numero), birth, novo_convertido, id_departamento, id_igreja, consentimento, responsavel ?? null);
+        // Vindo do acompanhamento de visitantes: o visitante vira membro na mesma transação.
+        const { id_visitante } = request.body;
+        if (id_visitante != null && !/^[1-9]\d*$/.test(String(id_visitante))) return response.status(400).json({ message: 'Visitante inválido.' });
+        const vinculo = id_visitante ? { id_visitante: Number(id_visitante), id_user: request.user.id_user, autor: request.user.nome ?? null, hoje: hojeBrasilia() } : null;
+
+        const id_membro = await db.createMembro(cod_membro, nome, normalizePhone(numero), birth, novo_convertido, id_departamento, id_igreja, consentimento, responsavel ?? null, vinculo);
         
-        response.status(201).json({ message: "Membro cadastrado com sucesso" });
+        response.status(201).json({ message: "Membro cadastrado com sucesso", id_membro });
               
     } catch (error) {
-        if (error instanceof PhoneValidationError || error instanceof ConsentimentoError) return response.status(400).json({ message: error.message });
+        if (error instanceof PhoneValidationError || error instanceof ConsentimentoError || error instanceof AcompanhamentoError) return response.status(400).json({ message: error.message });
         if (error instanceof LimiteError) return response.status(error.status).json({ code: error.code, message: error.message });
         response.status(500).json({ error: 'Erro interno.' });
     }

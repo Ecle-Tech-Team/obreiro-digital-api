@@ -233,3 +233,13 @@ test('cartas: só pastor, igreja da sessão e membro da própria igreja', async 
   assert.deepEqual(await runRequest('GET', '/carta/1', 1), { status: 403, writes: 0 });
   assert.deepEqual(await runRequest('DELETE', '/carta', 1), { status: 403, writes: 0 });
 });
+
+test('acompanhamento de visitantes: igreja da sessão e visitante da própria igreja', async () => {
+  assert.deepEqual(await runRequest('GET', '/visitante/acompanhamento', 3), { status: 200, writes: 1 });
+  assert.deepEqual(await runRequest('GET', '/visitante/acompanhamento/x', 3), { status: 403, writes: 0 });
+  assert.deepEqual(await runRequest('POST', '/visitante/101/contato', 3, { tipo: 'ligacao' }), { status: 200, writes: 1 });
+  assert.deepEqual(await runRequest('POST', '/visitante/201/contato', 1, { tipo: 'ligacao' }), { status: 403, writes: 0 });
+  assert.deepEqual(await runRequest('POST', '/visitante/101/contato/x', 1, {}), { status: 403, writes: 0 });
+  assert.deepEqual(await runRequest('POST', '/membro', 1, { id_visitante: 101 }), { status: 200, writes: 1 });
+  assert.deepEqual(await runRequest('POST', '/membro', 1, { id_visitante: 201 }), { status: 403, writes: 0 });
+});

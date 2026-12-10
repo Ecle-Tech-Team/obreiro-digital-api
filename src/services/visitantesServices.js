@@ -1,9 +1,9 @@
 import banco from '../repository/connection.js';
 
-async function createVisitante(nome, cristao, data_visita, congregacao, ministerio, convidado_por, id_igreja, consentimento = null) {
-  const sql = "INSERT INTO visitante(nome, cristao, data_visita, congregacao, ministerio, id_membro, id_igreja, consentimento_em, consentimento_forma) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)";
+async function createVisitante(nome, cristao, data_visita, congregacao, ministerio, convidado_por, id_igreja, consentimento = null, celular = null) {
+  const sql = "INSERT INTO visitante(nome, cristao, data_visita, congregacao, ministerio, id_membro, id_igreja, consentimento_em, consentimento_forma, celular) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
-  const values = [nome, cristao, data_visita, congregacao, ministerio, convidado_por || null, id_igreja, consentimento?.em ?? null, consentimento?.forma ?? null];
+  const values = [nome, cristao, data_visita, congregacao, ministerio, convidado_por || null, id_igreja, consentimento?.em ?? null, consentimento?.forma ?? null, celular];
 
   const conn = await banco.connect();
   try {
