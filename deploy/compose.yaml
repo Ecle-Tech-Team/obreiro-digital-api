@@ -69,6 +69,10 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       # Cobrança da assinatura (docs/ASSINATURA.md). Chave de teste: $aact_hmlg_...; real: $aact_prod_...
       ASAAS_API_KEY: ${ASAAS_API_KEY:-}
+      # Retenção LGPD em meses (0 desliga): visitantes sem nova visita, relatos de problema, registro de atividades.
+      RETENCAO_VISITANTES_MESES: ${RETENCAO_VISITANTES_MESES:-24}
+      RETENCAO_BUGS_MESES: ${RETENCAO_BUGS_MESES:-12}
+      RETENCAO_AUDITORIA_MESES: ${RETENCAO_AUDITORIA_MESES:-24}
       ASAAS_WEBHOOK_TOKEN: ${ASAAS_WEBHOOK_TOKEN:-}
       TZ: America/Sao_Paulo
     expose:
@@ -85,6 +89,8 @@ services:
       args:
         # Caminho relativo: o mesmo build funciona pela rede local e pelo domínio.
         NEXT_PUBLIC_API_URL: /api
+        # E-mail do encarregado de dados mostrado nos termos (vazio: aponta para "Reportar problema").
+        NEXT_PUBLIC_CONTATO_PRIVACIDADE: ${CONTATO_PRIVACIDADE:-}
     image: ceifeiro-frontend
     mem_limit: ${FRONTEND_MEM_LIMIT:-384m}
     expose:

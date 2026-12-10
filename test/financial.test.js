@@ -65,3 +65,65 @@ test('editar sem mandar contribuinte mantém o atual; null remove; saída remove
   await ledger.updateFinancas(3, 'Saída', 'Dízimo', '50.00', 'teste', '2026-10-05', 10);
   assert.equal(db.state.update[5], null);
 });
+
+test('informe anual: dízimos e ofertas por mês, sem contribuinte e envio, só entradas do ano e da igreja', async () => {
+  const consultas = [];
+  const linhas = [
+    { id_membro: 7, nome: 'Ana', cod_membro: 'M1', celular: '11999990000', categoria: 'Dízimo', valor: '100.10', mes: 1 },
+    { id_membro: 7, nome: 'Ana', cod_membro: 'M1', celular: '11999990000', categoria: 'Dízimo', valor: '100.20', mes: 1 },
+    { id_membro: 7, nome: 'Ana', cod_membro: 'M1', celular: '11999990000', categoria: 'Oferta Simples', valor: '300.00', mes: 12 },
+    { id_membro: 7, nome: 'Ana', cod_membro: 'M1', celular: '11999990000', categoria: 'Contribuição para Missões', valor: '0.50', mes: 12 },
+    { id_membro: 8, nome: 'Bruno', cod_membro: 'M2', celular: null, categoria: 'Dízimo', valor: '0.05', mes: 6 },
+  ];
+  const conn = {
+    async end() {},
+    async query(sql, values) {
+      consultas.push({ sql, values });
+      if (sql.startsWith('SELECT nome AS igreja')) return [[values[0] === 10 ? { igreja: 'Sede', cnpj: '1', endereco: 'R', bairro: 'B', cidade: 'C' } : undefined].filter(Boolean)];
+      if (sql.includes('FROM financas f JOIN membro')) return [linhas];
+      if (sql.includes('id_membro IS NULL')) return [[{ valor: '10.00' }, { valor: '0.25' }]];
+      if (sql.includes('FROM informe_envio')) return [[{ id_membro: 8, enviado_em: '2026-01-12T13:00:00Z', total: '0.05' }]];
+      throw new Error(`Consulta inesperada: ${sql}`);
+    },
+  };
+  const ledger = createFinancialLedger({ connect: async () => conn });
+  const r = await ledger.getInformes(10, 2025);
+  assert.equal(r.igreja, 'Sede');
+  assert.equal(r.sem_contribuinte, '10.25');
+  assert.equal(r.contribuintes.length, 2);
+  const [ana, bruno] = r.contribuintes;
+  assert.equal(ana.total, '500.80');
+  assert.equal(ana.quantidade, 4);
+  assert.deepEqual(ana.meses[0], { dizimos: '200.30', ofertas: '0.00' });
+  assert.deepEqual(ana.meses[11], { dizimos: '0.00', ofertas: '300.50' });
+  assert.deepEqual(ana.meses[5], { dizimos: '0.00', ofertas: '0.00' });
+  assert.equal(ana.enviado_em, null);
+  assert.equal(bruno.enviado_em, '2026-01-12T13:00:00Z');
+  assert.equal(bruno.total_enviado, '0.05');
+  assert.equal(ana.total_enviado, null);
+  const consulta = consultas.find(c => c.sql.includes('FROM financas f JOIN membro'));
+  assert.match(consulta.sql, /f\.tipo = 'Entrada'/);
+  assert.deepEqual(consulta.values, [10, '2025-01-01', '2026-01-01']);
+  assert.deepEqual(consultas.find(c => c.sql.includes('FROM informe_envio')).values, [10, 2025]);
+  assert.equal(await ledger.getInformes(99, 2025), null);
+});
+
+test('envio do informe: total calculado no servidor; sem contribuição no ano não marca', async () => {
+  const gravado = [];
+  let linhas = [{ valor: '100.10' }, { valor: '0.90' }];
+  const conn = {
+    async end() {},
+    async query(sql, values) {
+      if (sql.includes('FROM financas')) { assert.match(sql, /tipo = 'Entrada'/); assert.deepEqual(values, [10, 7, '2025-01-01', '2026-01-01']); return [linhas]; }
+      if (sql.startsWith('INSERT INTO informe_envio')) { gravado.push(values); return [{}]; }
+      if (sql.includes('FROM informe_envio')) return [[{ enviado_em: '2026-01-12T13:00:00Z', total: gravado.at(-1)[3] }]];
+      throw new Error(`Consulta inesperada: ${sql}`);
+    },
+  };
+  const ledger = createFinancialLedger({ connect: async () => conn });
+  assert.deepEqual(await ledger.marcarInformeEnviado(10, 7, 2025), { enviado_em: '2026-01-12T13:00:00Z', total_enviado: '101.00' });
+  assert.deepEqual(gravado[0], [10, 7, 2025, '101.00']);
+  linhas = [];
+  assert.equal(await ledger.marcarInformeEnviado(10, 7, 2025), null);
+  assert.equal(gravado.length, 1);
+});

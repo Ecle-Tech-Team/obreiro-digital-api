@@ -10,6 +10,7 @@ import { tokenSecret } from './helpers/tokenSecret.js';
 import database from './repository/connection.js';
 import { originAllowed } from './helpers/origin.js';
 import cobranca from './services/cobrancaServices.js';
+import retencao from './services/retencaoServices.js';
 
 tokenSecret();
 
@@ -103,6 +104,16 @@ if (process.env.ASAAS_API_KEY && process.env.NODE_ENV !== 'test') {
     const conferir = () => cobranca.conferir().catch(error => console.error('Falha na conferência com o Asaas:', error));
     setTimeout(conferir, 60_000).unref();
     setInterval(conferir, 24 * 60 * 60_000).unref();
+}
+
+// Retenção (LGPD): apaga visitantes antigos, relatos de problema e registro de atividades vencidos.
+// 5 minutos depois de subir e depois a cada 24 h. Prazos em retencaoServices.js.
+if (process.env.NODE_ENV !== 'test') {
+    const limpar = () => retencao.limpar()
+        .then(r => { if (r.visitantes || r.bugs || r.auditoria) console.log(`Retenção: ${r.visitantes} visitantes, ${r.bugs} relatos e ${r.auditoria} registros apagados.`); })
+        .catch(error => console.error('Falha na retenção de dados:', error?.code || error?.message));
+    setTimeout(limpar, 5 * 60_000).unref();
+    setInterval(limpar, 24 * 60 * 60_000).unref();
 }
 
 // docker stop envia SIGTERM: termina as requisições em andamento e fecha o pool.

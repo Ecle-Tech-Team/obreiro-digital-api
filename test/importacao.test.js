@@ -87,12 +87,15 @@ test('importar: grava só as prontas, dentro do limite, numa inserção só', as
     { linha: 2, nome: 'Bruno', nascimento: '02/02/2002' },
     { linha: 3, nome: 'Carla', nascimento: '03/03/2003' },
     { linha: 4, nome: '', nascimento: '03/03/2003' },
-  ]);
+  ], '2026-12-10');
   assert.equal(r.importados, 1); // o plano tem lugar para mais 1 membro
   assert.equal(r.problemas, 2);
   assert.deepEqual(fake.inserts.length, 1);
   assert.equal(fake.inserts[0][0][0], 'M-0008');
   assert.equal(fake.inserts[0][0][6], 5);
+  // consentimento declarado na importação fica em cada membro
+  assert.deepEqual(fake.inserts[0][0].slice(7), ['2026-12-10', 'importacao']);
   await assert.rejects(servico.importar({ id_igreja: 5 }, []), /não tem linhas/);
+  await assert.rejects(servico.importar({ id_igreja: 5 }, [{ linha: 2, nome: 'X', nascimento: '01/01/2000' }]), /consentimento/);
   await assert.rejects(servico.conferir({ id_igreja: 5 }, Array(2001).fill({})), /até 2\.000 linhas/);
 });

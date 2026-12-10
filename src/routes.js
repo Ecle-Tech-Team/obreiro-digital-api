@@ -17,6 +17,7 @@ import mover from  './controllers/movimentacaoController.js';
 import convite from './controllers/conviteController.js';
 import assinatura from './controllers/assinaturaController.js';
 import webhooks from './controllers/webhookController.js';
+import auditoria from './controllers/auditoriaController.js';
 
 const route = express();
 
@@ -38,6 +39,7 @@ route.use('/mover', mover)
 route.use('/convite', convite);
 route.use('/assinatura', assinatura);
 route.use('/webhooks', webhooks);
+route.use('/auditoria', auditoria);
 
 //http://localhost:3333/(routes)
 

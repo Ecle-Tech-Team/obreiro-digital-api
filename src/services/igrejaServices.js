@@ -2,10 +2,12 @@ import banco from '../repository/connection.js';
 import { TESTE_DIAS } from '../helpers/assinatura.js';
 import { garantirLimite } from './limitesServices.js';
 
-export function createChurchFactory(database) { return async function createIgreja(nome, cnpj, data_fundacao, setor, ministerio, cep, endereco, bairro, cidade, id_matriz) {
-    const sql = "INSERT INTO igreja(nome, cnpj, data_fundacao, setor, ministerio, cep, endereco, bairro, cidade, id_matriz) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+// termos_versao: versão dos termos e do contrato de tratamento de dados aceita no cadastro (null em filial:
+// vale o aceite da matriz). A data do aceite é gravada em UTC.
+export function createChurchFactory(database) { return async function createIgreja(nome, cnpj, data_fundacao, setor, ministerio, cep, endereco, bairro, cidade, id_matriz, termos_versao = null) {
+    const sql = "INSERT INTO igreja(nome, cnpj, data_fundacao, setor, ministerio, cep, endereco, bairro, cidade, id_matriz, termos_versao, termos_aceitos_em) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, IF(? IS NULL, NULL, UTC_TIMESTAMP()))";
     
-    const values = [nome, cnpj, data_fundacao, setor, ministerio, cep, endereco, bairro, cidade, id_matriz || null];
+    const values = [nome, cnpj, data_fundacao, setor, ministerio, cep, endereco, bairro, cidade, id_matriz || null, termos_versao, termos_versao];
     
     const conn = await database.connect();
     try {

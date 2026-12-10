@@ -17,6 +17,7 @@ const owners = {
   financas: { 101: 10, 201: 20 }, membro: { 101: 10, 201: 20, 301: 31 },
   departamentos: { 101: 10, 201: 20 }, estoque: { 101: 10, 201: 20 },
   pedidos: { 101: 10, 201: 20, 301: 31 }, eventos: { 101: 10, 201: 20 }, avisos: { 101: 10, 201: 20 },
+  visitante: { 101: 10, 201: 20 },
 };
 
 async function runRequest(method, path, userId, body = {}) {
@@ -182,8 +183,42 @@ test('recibo: só pastor, só lançamento da própria igreja', async () => {
   assert.deepEqual(await runRequest('GET', '/financas/recibo/101/x', 1), { status: 403, writes: 0 });
 });
 
+test('informes: só pastor; igreja da sessão; envio só para membro da própria igreja', async () => {
+  assert.deepEqual(await runRequest('GET', '/financas/informes/2025'), { status: 401, writes: 0 });
+  assert.deepEqual(await runRequest('GET', '/financas/informes/2025', 1), { status: 200, writes: 1 });
+  assert.deepEqual(await runRequest('GET', '/financas/informes/2025', 3), { status: 403, writes: 0 });
+  assert.deepEqual(await runRequest('GET', '/financas/informes/2025/101', 1), { status: 403, writes: 0 });
+  assert.deepEqual(await runRequest('POST', '/financas/informes/2025/101/envio', 1), { status: 200, writes: 1 });
+  assert.deepEqual(await runRequest('POST', '/financas/informes/2025/101/envio', 3), { status: 403, writes: 0 });
+  assert.deepEqual(await runRequest('POST', '/financas/informes/2025/201/envio', 1), { status: 403, writes: 0 });
+  assert.deepEqual(await runRequest('POST', '/financas/informes/2025/abc/envio', 1), { status: 403, writes: 0 });
+  assert.deepEqual(await runRequest('POST', '/financas/informes/2025/101', 1), { status: 403, writes: 0 });
+});
+
 test('aniversariantes: qualquer usuário logado, só a própria igreja (sem id na rota)', async () => {
   assert.deepEqual(await runRequest('GET', '/membro/aniversariantes/12'), { status: 401, writes: 0 });
   assert.deepEqual(await runRequest('GET', '/membro/aniversariantes/12', 3), { status: 200, writes: 1 });
   assert.deepEqual(await runRequest('GET', '/membro/aniversariantes/12/20', 1), { status: 403, writes: 0 });
+});
+
+test('LGPD: exportar dados do membro só pastor e só da própria igreja', async () => {
+  assert.deepEqual(await runRequest('GET', '/membro/101/dados'), { status: 401, writes: 0 });
+  assert.deepEqual(await runRequest('GET', '/membro/101/dados', 1), { status: 200, writes: 1 });
+  assert.deepEqual(await runRequest('GET', '/membro/101/dados', 3), { status: 403, writes: 0 });
+  assert.deepEqual(await runRequest('GET', '/membro/201/dados', 1), { status: 403, writes: 0 });
+  assert.deepEqual(await runRequest('GET', '/membro/101/dados/x', 1), { status: 403, writes: 0 });
+});
+
+test('LGPD: excluir visitante só da própria igreja', async () => {
+  assert.deepEqual(await runRequest('DELETE', '/visitante/101', 3), { status: 200, writes: 1 });
+  assert.deepEqual(await runRequest('DELETE', '/visitante/201', 1), { status: 403, writes: 0 });
+  assert.deepEqual(await runRequest('DELETE', '/visitante/101/x', 1), { status: 403, writes: 0 });
+});
+
+test('LGPD: registro de atividades só pastor', async () => {
+  assert.deepEqual(await runRequest('GET', '/auditoria', 1), { status: 200, writes: 1 });
+  assert.deepEqual(await runRequest('POST', '/auditoria', 1, { acao: 'relatorio.exportar' }), { status: 200, writes: 1 });
+  assert.deepEqual(await runRequest('GET', '/auditoria', 3), { status: 403, writes: 0 });
+  assert.deepEqual(await runRequest('DELETE', '/auditoria', 1), { status: 403, writes: 0 });
+  assert.deepEqual(await runRequest('GET', '/auditoria/1', 1), { status: 403, writes: 0 });
 });

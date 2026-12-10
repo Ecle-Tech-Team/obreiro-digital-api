@@ -3,6 +3,7 @@ const recordTables = Object.freeze({
   departamento: ['departamentos', 'id_departamento'], estoque: ['estoque', 'id_produto'],
   pedido: ['pedidos', 'id_pedido'], evento: ['eventos', 'id_evento'],
   avisos: ['avisos', 'id_aviso'], financas: ['financas', 'id_financas'],
+  visitante: ['visitante', 'id_visitante'],
 });
 
 const isId = value => /^(?:[1-9]\d*)$/.test(String(value ?? ''));
@@ -71,6 +72,12 @@ export function createSecurityGate(repository) {
       };
       if (module === 'financas') {
         if (!pastor(user)) return deny();
+        // Informes: a igreja vem da sessão; ao marcar o envio, o membro precisa ser da igreja do usuário.
+        if (first === 'informes') {
+          if (request.method === 'GET' && parts.length === 3) return next();
+          if (request.method === 'POST' && parts.length === 5 && parts[4] === 'envio') return record('membro', parts[3]);
+          return deny();
+        }
         if (request.method === 'POST') return sameChurch(request.body.id_igreja);
         if (first === 'saldo') return sameChurch(second);
         if (request.method === 'GET' && first === 'recibo') return parts.length === 3 ? record('financas', second) : deny();
@@ -115,6 +122,7 @@ export function createSecurityGate(repository) {
           if (request.body.convidado_por && Number(await repository.getOwner('membro', request.body.convidado_por)) !== own) return deny();
           return next();
         }
+        if (request.method === 'DELETE') return parts.length === 2 ? record('visitante', first) : deny();
         if (first === 'count') return sameChurch(second);
         if (first === 'membros' || first === 'igreja') return next();
         return sameChurch(first);
@@ -158,6 +166,8 @@ export function createSecurityGate(repository) {
         if (module === 'membro' && first === 'membro' && second === 'igreja') return next();
         // Aniversariantes: a rota usa a igreja do próprio usuário.
         if (module === 'membro' && request.method === 'GET' && first === 'aniversariantes' && parts.length === 3) return next();
+        // Exportar os dados do membro: só pastor (inclui contribuições) e só membro da própria igreja.
+        if (module === 'membro' && request.method === 'GET' && second === 'dados') return parts.length === 3 && pastor(user) ? record('membro', first) : deny();
         if (first === 'igreja' && second && module === 'membro') return sameChurch(second);
         if (first === 'count') return sameChurch(parts.at(-1));
         if (first === 'semana') {
@@ -186,6 +196,8 @@ export function createSecurityGate(repository) {
         return deny();
       }
       if (module === 'report' && request.method === 'POST' && parts.length === 1) return next();
+      // Registro de atividades: só pastor; a igreja vem da sessão.
+      if (module === 'auditoria') return parts.length === 1 && ['GET', 'POST'].includes(request.method) && pastor(user) ? next() : deny();
       if (module === 'cadastro' && request.method === 'GET' && first === 'cadastro' && (parts.length === 2 || (parts.length === 3 && second === 'igreja'))) return next();
       // Negar por padrão: rota nova precisa de regra explícita aqui.
       return deny();

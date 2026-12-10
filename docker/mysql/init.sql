@@ -22,6 +22,8 @@ CREATE TABLE igreja (
     bairro VARCHAR(150) NOT NULL,
     cidade VARCHAR(150) NOT NULL,
     id_matriz INT DEFAULT NULL,
+    termos_versao VARCHAR(20) NULL,         -- termos e contrato de tratamento aceitos no cadastro
+    termos_aceitos_em DATETIME NULL,
     FOREIGN KEY (id_matriz) REFERENCES igreja(id_igreja) ON DELETE SET NULL
 );
 
@@ -62,6 +64,9 @@ CREATE TABLE membro (
     novo_convertido ENUM('Sim', 'Não') NOT NULL,
     id_departamento INT,
     id_igreja INT,
+    responsavel VARCHAR(150) NULL,          -- quem autorizou pelo menor de 12 anos (LGPD art. 14)
+    consentimento_em DATE NULL,             -- consentimento do titular (LGPD art. 11)
+    consentimento_forma VARCHAR(20) NULL,   -- assinado, verbal, online ou importacao
     FOREIGN KEY (id_departamento) REFERENCES departamentos (id_departamento),
     FOREIGN KEY (id_igreja) REFERENCES igreja(id_igreja)
 );
@@ -76,6 +81,8 @@ CREATE TABLE visitante (
     ministerio VARCHAR(150),
     id_membro INT,
     id_igreja INT,
+    consentimento_em DATE NULL,
+    consentimento_forma VARCHAR(20) NULL,
     FOREIGN KEY (id_membro) REFERENCES membro(id_membro),
     FOREIGN KEY (id_igreja) REFERENCES igreja(id_igreja)
 );
@@ -259,6 +266,32 @@ CREATE TABLE assinatura_eventos (
   INDEX idx_assinatura_eventos_igreja (id_igreja)
 );
 
+-- INFORME ANUAL: envio do informe de cada contribuinte por ano
+CREATE TABLE informe_envio (
+  id_igreja INT NOT NULL,
+  id_membro INT NOT NULL,
+  ano SMALLINT NOT NULL,
+  enviado_em DATETIME NOT NULL,
+  total DECIMAL(12,2) NOT NULL, -- total do informe no envio: se mudar depois, o informe volta a ficar pendente
+  PRIMARY KEY (id_igreja, id_membro, ano),
+  CONSTRAINT fk_informe_envio_igreja FOREIGN KEY (id_igreja) REFERENCES igreja(id_igreja) ON DELETE CASCADE,
+  CONSTRAINT fk_informe_envio_membro FOREIGN KEY (id_membro) REFERENCES membro(id_membro) ON DELETE CASCADE
+);
+
+-- AUDITORIA: atividades com dados pessoais (sem dado pessoal no texto). Datas em UTC.
+CREATE TABLE auditoria (
+  id_auditoria BIGINT AUTO_INCREMENT PRIMARY KEY,
+  id_igreja INT NOT NULL,
+  id_user INT NULL,
+  acao VARCHAR(40) NOT NULL,
+  alvo_id INT NULL,
+  detalhe VARCHAR(120) NULL,
+  criado_em DATETIME NOT NULL,
+  INDEX idx_auditoria_igreja (id_igreja, criado_em),
+  CONSTRAINT fk_auditoria_igreja FOREIGN KEY (id_igreja) REFERENCES igreja(id_igreja) ON DELETE CASCADE,
+  CONSTRAINT fk_auditoria_user FOREIGN KEY (id_user) REFERENCES user(id_user) ON DELETE SET NULL
+);
+
 -- MIGRATIONS: este schema já inclui todas as migrations abaixo.
 -- Novas migrations são aplicadas com "npm run migrate" na API.
 CREATE TABLE schema_migrations (
@@ -279,4 +312,6 @@ INSERT INTO schema_migrations (name) VALUES
     ('011_assinatura_eventos.sql'),
     ('012_plano_pendente.sql'),
     ('013_planos_lancamento.sql'),
-    ('014_financas_contribuinte.sql');
+    ('014_financas_contribuinte.sql'),
+    ('015_informe_envio.sql'),
+    ('016_lgpd.sql');

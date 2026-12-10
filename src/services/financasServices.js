@@ -95,7 +95,65 @@ export function createFinancialLedger(database) {
         FROM financas f JOIN igreja i ON i.id_igreja = f.id_igreja LEFT JOIN membro m ON m.id_membro = f.id_membro
         WHERE f.id_financas = ? AND f.id_igreja = ?`, [id_financas, id_igreja]);
       if (!row) return null;
-      return { ...row, numero: `${row.data.slice(0, 4)}/${String(row.id_financas).padStart(4, '0')}` };
+      // Nº sequencial por igreja e ano (não expõe o id global, que revela o volume do sistema todo).
+      const [[{ seq }]] = await conn.query(`SELECT COUNT(*) AS seq FROM financas
+        WHERE id_igreja = ? AND data >= ? AND data < ? AND id_financas <= ?`, [id_igreja, `${row.data.slice(0, 4)}-01-01`, `${Number(row.data.slice(0, 4)) + 1}-01-01`, id_financas]);
+      return { ...row, numero: `${row.data.slice(0, 4)}/${String(seq).padStart(4, '0')}` };
+    } finally { await conn.end(); }
+  }
+
+  // Informe anual: dízimos e ofertas por mês de cada contribuinte no ano, só da própria igreja, com a data do envio.
+  // "Ofertas" junta tudo que não é dízimo (ofertas, missões, obras). sem_contribuinte: entradas do ano sem membro.
+  async function getInformes(id_igreja, ano) {
+    const conn = await database.connect();
+    try {
+      const [[igreja]] = await conn.query('SELECT nome AS igreja, cnpj, endereco, bairro, cidade FROM igreja WHERE id_igreja = ?', [id_igreja]);
+      if (!igreja) return null;
+      const periodo = [id_igreja, `${ano}-01-01`, `${ano + 1}-01-01`];
+      const [rows] = await conn.query(`SELECT f.id_membro, m.nome, m.cod_membro, m.numero AS celular, f.categoria, f.valor, MONTH(f.data) AS mes
+        FROM financas f JOIN membro m ON m.id_membro = f.id_membro
+        WHERE f.id_igreja = ? AND f.tipo = 'Entrada' AND f.data >= ? AND f.data < ?
+        ORDER BY m.nome, f.id_membro, f.data, f.id_financas`, periodo);
+      const [semMembro] = await conn.query(`SELECT valor FROM financas
+        WHERE id_igreja = ? AND tipo = 'Entrada' AND data >= ? AND data < ? AND id_membro IS NULL`, periodo);
+      const [envios] = await conn.query(`SELECT id_membro, DATE_FORMAT(enviado_em, '%Y-%m-%dT%H:%i:%sZ') AS enviado_em, total
+        FROM informe_envio WHERE id_igreja = ? AND ano = ?`, [id_igreja, ano]);
+      const enviado = new Map(envios.map(e => [Number(e.id_membro), e]));
+      const porMembro = new Map();
+      for (const r of rows) {
+        let c = porMembro.get(r.id_membro);
+        if (!c) {
+          c = { id_membro: r.id_membro, nome: r.nome, cod_membro: r.cod_membro, celular: r.celular, total: 0n, quantidade: 0,
+            meses: Array.from({ length: 12 }, () => ({ dizimos: 0n, ofertas: 0n })),
+            enviado_em: enviado.get(Number(r.id_membro))?.enviado_em ?? null, total_enviado: enviado.get(Number(r.id_membro))?.total ?? null };
+          porMembro.set(r.id_membro, c);
+        }
+        const v = cents(r.valor);
+        c.total += v; c.quantidade += 1;
+        c.meses[r.mes - 1][r.categoria === 'Dízimo' ? 'dizimos' : 'ofertas'] += v;
+      }
+      const contribuintes = [...porMembro.values()].map(c => ({
+        ...c, total: money(c.total), meses: c.meses.map(m => ({ dizimos: money(m.dizimos), ofertas: money(m.ofertas) })),
+      }));
+      const sem_contribuinte = money(semMembro.reduce((t, r) => t + cents(r.valor), 0n));
+      return { ano, ...igreja, sem_contribuinte, contribuintes };
+    } finally { await conn.end(); }
+  }
+
+  // Marca o informe do membro como enviado (de novo, se já tinha sido), guardando o total que foi no informe.
+  // O total é calculado aqui, não vem do navegador. Sem contribuição no ano, não há informe: devolve null.
+  async function marcarInformeEnviado(id_igreja, id_membro, ano) {
+    const conn = await database.connect();
+    try {
+      const [linhas] = await conn.query(`SELECT valor FROM financas
+        WHERE id_igreja = ? AND id_membro = ? AND tipo = 'Entrada' AND data >= ? AND data < ?`, [id_igreja, id_membro, `${ano}-01-01`, `${ano + 1}-01-01`]);
+      if (!linhas.length) return null;
+      const total = money(linhas.reduce((t, r) => t + cents(r.valor), 0n));
+      await conn.query(`INSERT INTO informe_envio (id_igreja, id_membro, ano, enviado_em, total) VALUES (?, ?, ?, UTC_TIMESTAMP(), ?)
+        ON DUPLICATE KEY UPDATE enviado_em = UTC_TIMESTAMP(), total = VALUES(total)`, [id_igreja, id_membro, ano, total]);
+      const [[row]] = await conn.query(`SELECT DATE_FORMAT(enviado_em, '%Y-%m-%dT%H:%i:%sZ') AS enviado_em, total FROM informe_envio
+        WHERE id_igreja = ? AND id_membro = ? AND ano = ?`, [id_igreja, id_membro, ano]);
+      return { enviado_em: row.enviado_em, total_enviado: row.total };
     } finally { await conn.end(); }
   }
 
@@ -108,7 +166,7 @@ export function createFinancialLedger(database) {
     } finally { await conn.end(); }
   }
 
-  return { createFinancas, updateFinancas, getFinancas, getSaldo, getRecibo };
+  return { createFinancas, updateFinancas, getFinancas, getSaldo, getRecibo, getInformes, marcarInformeEnviado };
 }
 
 export default createFinancialLedger(banco);

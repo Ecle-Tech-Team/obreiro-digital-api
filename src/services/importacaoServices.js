@@ -131,8 +131,10 @@ export function createImportacaoService(database = banco) {
     finally { await conn.end(); }
   }
 
-  async function importar(user, linhas) {
+  // consentimento_em: data em que a igreja declarou ter o consentimento de todos da planilha.
+  async function importar(user, linhas, consentimento_em) {
     validarEntrada(linhas);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(consentimento_em ?? ''))) throw new ImportacaoError('Confirme que a igreja tem o consentimento dos membros da planilha.');
     const conn = await database.connect();
     try {
       await conn.beginTransaction();
@@ -140,8 +142,8 @@ export function createImportacaoService(database = banco) {
       const conferidas = conferirLinhas(linhas, await contexto(conn, user.id_igreja, true));
       const prontas = conferidas.filter(l => l.ok);
       if (prontas.length) {
-        await conn.query('INSERT INTO membro (cod_membro, nome, numero, birth, novo_convertido, id_departamento, id_igreja) VALUES ?',
-          [prontas.map(({ dados: d }) => [d.cod_membro, d.nome, d.numero, d.birth, d.novo_convertido, d.id_departamento, user.id_igreja])]);
+        await conn.query('INSERT INTO membro (cod_membro, nome, numero, birth, novo_convertido, id_departamento, id_igreja, consentimento_em, consentimento_forma) VALUES ?',
+          [prontas.map(({ dados: d }) => [d.cod_membro, d.nome, d.numero, d.birth, d.novo_convertido, d.id_departamento, user.id_igreja, consentimento_em, 'importacao'])]);
       }
       await conn.commit();
       const r = resumo(conferidas);
