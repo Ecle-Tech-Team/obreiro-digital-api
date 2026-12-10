@@ -27,8 +27,9 @@ bases legais, valide os pontos marcados com **⚖** com um advogado especializad
 | `visitante` | nome, se é cristão, igreja e ministério de origem, data da visita, quem convidou | **sensível** (`cristao`, `congregacao`) |
 | `financas` | valor, data, categoria, contribuinte | dízimo e oferta ligados a um membro: dado financeiro ligado a dado religioso |
 | `informe_envio` | quando o informe foi enviado e o total enviado | |
+| `carta` | tipo, igreja de destino, observação, validade e quem assinou | **sensível** (vínculo com a igreja); apagada junto com o membro |
 | `bug_reports` | texto livre | pode conter dado pessoal digitado pelo usuário |
-| Arquivos gerados | PDFs (recibo, informe, carteirinha, relatório) e planilhas (.xlsx) | saem do sistema para o computador do usuário |
+| Arquivos gerados | PDFs (recibo, informe, carta, carteirinha, relatório) e planilhas (.xlsx) | saem do sistema para o computador do usuário |
 
 O único cookie é o de sessão (`od_session`), que é essencial. Não há rastreadores nem analytics.
 

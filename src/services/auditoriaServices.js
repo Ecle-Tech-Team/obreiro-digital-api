@@ -15,6 +15,7 @@ const ACOES = Object.freeze({
   'informe.enviar': 'Enviou um informe pelo WhatsApp',
   'informes.baixar': 'Baixou informes em PDF',
   'relatorio.exportar': 'Exportou o relatório financeiro',
+  'carta.emitir': 'Emitiu uma carta',
 });
 
 const textoCurto = valor => (valor == null ? null : String(valor).replace(/[\r\n\t]+/g, ' ').slice(0, 120));

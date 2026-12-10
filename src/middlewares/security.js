@@ -196,6 +196,13 @@ export function createSecurityGate(repository) {
         return deny();
       }
       if (module === 'report' && request.method === 'POST' && parts.length === 1) return next();
+      // Cartas: só pastor (a carta sai com a assinatura dele); a igreja vem da sessão e o membro precisa ser dela.
+      if (module === 'carta') {
+        if (!pastor(user) || parts.length !== 1) return deny();
+        if (request.method === 'GET') return next();
+        if (request.method === 'POST') return record('membro', request.body.id_membro);
+        return deny();
+      }
       // Registro de atividades: só pastor; a igreja vem da sessão.
       if (module === 'auditoria') return parts.length === 1 && ['GET', 'POST'].includes(request.method) && pastor(user) ? next() : deny();
       if (module === 'cadastro' && request.method === 'GET' && first === 'cadastro' && (parts.length === 2 || (parts.length === 3 && second === 'igreja'))) return next();

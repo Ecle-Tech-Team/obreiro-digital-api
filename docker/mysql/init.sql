@@ -292,6 +292,28 @@ CREATE TABLE auditoria (
   CONSTRAINT fk_auditoria_user FOREIGN KEY (id_user) REFERENCES user(id_user) ON DELETE SET NULL
 );
 
+-- CARTAS (017)
+CREATE TABLE carta (
+  id_carta INT AUTO_INCREMENT PRIMARY KEY,
+  id_igreja INT NOT NULL,
+  ano SMALLINT NOT NULL,
+  numero INT NOT NULL,
+  tipo ENUM('rec', 'mud', 'apr') NOT NULL,
+  id_membro INT NOT NULL,
+  destino VARCHAR(150) NOT NULL,
+  observacao VARCHAR(500) NULL,
+  emitida_em DATE NOT NULL,   -- calendário de Brasília
+  validade DATE NOT NULL,
+  id_user INT NULL,
+  emitida_por VARCHAR(150) NULL, -- nome de quem assinou, mantido se a conta for removida
+  criado_em DATETIME NOT NULL,
+  UNIQUE KEY uq_carta_numero (id_igreja, ano, numero),
+  INDEX idx_carta_igreja (id_igreja, emitida_em),
+  CONSTRAINT fk_carta_igreja FOREIGN KEY (id_igreja) REFERENCES igreja(id_igreja) ON DELETE CASCADE,
+  CONSTRAINT fk_carta_membro FOREIGN KEY (id_membro) REFERENCES membro(id_membro) ON DELETE CASCADE,
+  CONSTRAINT fk_carta_user FOREIGN KEY (id_user) REFERENCES user(id_user) ON DELETE SET NULL
+);
+
 -- MIGRATIONS: este schema já inclui todas as migrations abaixo.
 -- Novas migrations são aplicadas com "npm run migrate" na API.
 CREATE TABLE schema_migrations (
@@ -314,4 +336,5 @@ INSERT INTO schema_migrations (name) VALUES
     ('013_planos_lancamento.sql'),
     ('014_financas_contribuinte.sql'),
     ('015_informe_envio.sql'),
-    ('016_lgpd.sql');
+    ('016_lgpd.sql'),
+    ('017_cartas.sql');

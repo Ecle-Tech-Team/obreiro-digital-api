@@ -18,6 +18,7 @@ import convite from './controllers/conviteController.js';
 import assinatura from './controllers/assinaturaController.js';
 import webhooks from './controllers/webhookController.js';
 import auditoria from './controllers/auditoriaController.js';
+import cartas from './controllers/cartasController.js';
 
 const route = express();
 
@@ -40,6 +41,7 @@ route.use('/convite', convite);
 route.use('/assinatura', assinatura);
 route.use('/webhooks', webhooks);
 route.use('/auditoria', auditoria);
+route.use('/carta', cartas);
 
 //http://localhost:3333/(routes)
 
