@@ -334,6 +334,75 @@ CREATE TABLE visitante_contato (
   CONSTRAINT fk_visitante_contato_user FOREIGN KEY (id_user) REFERENCES user(id_user) ON DELETE SET NULL
 );
 
+-- ESCALAS DOS CULTOS (019)
+CREATE TABLE escala (
+  id_escala INT AUTO_INCREMENT PRIMARY KEY,
+  id_igreja INT NOT NULL,
+  titulo VARCHAR(100) NOT NULL,
+  data DATE NOT NULL,              -- calendário de Brasília
+  hora TIME NOT NULL,
+  id_user INT NULL,
+  criado_em DATETIME NOT NULL,
+  INDEX idx_escala_igreja (id_igreja, data),
+  CONSTRAINT fk_escala_igreja FOREIGN KEY (id_igreja) REFERENCES igreja(id_igreja) ON DELETE CASCADE,
+  CONSTRAINT fk_escala_user FOREIGN KEY (id_user) REFERENCES user(id_user) ON DELETE SET NULL
+);
+
+CREATE TABLE escala_item (
+  id_item INT AUTO_INCREMENT PRIMARY KEY,
+  id_escala INT NOT NULL,
+  funcao VARCHAR(30) NOT NULL,
+  id_membro INT NOT NULL,
+  status ENUM('pend', 'ok', 'troca') NOT NULL DEFAULT 'pend',
+  motivo VARCHAR(300) NULL,        -- motivo do pedido de troca, escrito pelo obreiro
+  respondido_em DATETIME NULL,
+  INDEX idx_escala_item_escala (id_escala),
+  INDEX idx_escala_item_membro (id_membro),
+  CONSTRAINT fk_escala_item_escala FOREIGN KEY (id_escala) REFERENCES escala(id_escala) ON DELETE CASCADE,
+  CONSTRAINT fk_escala_item_membro FOREIGN KEY (id_membro) REFERENCES membro(id_membro) ON DELETE CASCADE
+);
+
+-- VISITAS ENTRE IGREJAS (020)
+CREATE TABLE visita (
+  id_visita INT AUTO_INCREMENT PRIMARY KEY,
+  id_origem INT NOT NULL,          -- igreja que vai
+  id_destino INT NOT NULL,         -- igreja que recebe
+  id_departamento INT NULL,
+  dep_nome VARCHAR(150) NOT NULL,  -- nome do departamento, mantido se ele for removido
+  data DATE NOT NULL,              -- calendário de Brasília
+  hora TIME NOT NULL,
+  ocasiao VARCHAR(100) NOT NULL,
+  id_lider INT NULL,
+  transporte ENUM('carro', 'van', 'onibus') NOT NULL,
+  saida VARCHAR(150) NULL,
+  status ENUM('aguarda', 'ok', 'sugerida', 'cancelada') NOT NULL,
+  sug_data DATE NULL,              -- outra data sugerida pela igreja que recebe
+  sug_hora TIME NULL,
+  mensagem VARCHAR(300) NULL,      -- recado da última mudança de data
+  mensagem_de ENUM('origem', 'destino') NULL,
+  id_user INT NULL,
+  criado_em DATETIME NOT NULL,
+  INDEX idx_visita_origem (id_origem, data),
+  INDEX idx_visita_destino (id_destino, data),
+  CONSTRAINT fk_visita_origem FOREIGN KEY (id_origem) REFERENCES igreja(id_igreja) ON DELETE CASCADE,
+  CONSTRAINT fk_visita_destino FOREIGN KEY (id_destino) REFERENCES igreja(id_igreja) ON DELETE CASCADE,
+  CONSTRAINT fk_visita_departamento FOREIGN KEY (id_departamento) REFERENCES departamentos(id_departamento) ON DELETE SET NULL,
+  CONSTRAINT fk_visita_lider FOREIGN KEY (id_lider) REFERENCES membro(id_membro) ON DELETE SET NULL,
+  CONSTRAINT fk_visita_user FOREIGN KEY (id_user) REFERENCES user(id_user) ON DELETE SET NULL
+);
+
+CREATE TABLE visita_participante (
+  id_part INT AUTO_INCREMENT PRIMARY KEY,
+  id_visita INT NOT NULL,
+  id_membro INT NOT NULL,
+  status ENUM('sem', 'vai', 'nao') NOT NULL DEFAULT 'sem',
+  respondido_em DATETIME NULL,
+  UNIQUE KEY uq_visita_participante (id_visita, id_membro),
+  INDEX idx_visita_participante_membro (id_membro),
+  CONSTRAINT fk_visita_participante_visita FOREIGN KEY (id_visita) REFERENCES visita(id_visita) ON DELETE CASCADE,
+  CONSTRAINT fk_visita_participante_membro FOREIGN KEY (id_membro) REFERENCES membro(id_membro) ON DELETE CASCADE
+);
+
 -- MIGRATIONS: este schema já inclui todas as migrations abaixo.
 -- Novas migrations são aplicadas com "npm run migrate" na API.
 CREATE TABLE schema_migrations (
@@ -358,4 +427,6 @@ INSERT INTO schema_migrations (name) VALUES
     ('015_informe_envio.sql'),
     ('016_lgpd.sql'),
     ('017_cartas.sql'),
-    ('018_visitante_acompanhamento.sql');
+    ('018_visitante_acompanhamento.sql'),
+    ('019_escalas.sql'),
+    ('020_visitas.sql');

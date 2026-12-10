@@ -29,6 +29,8 @@ bases legais, valide os pontos marcados com **⚖** com um advogado especializad
 | `financas` | valor, data, categoria, contribuinte | dízimo e oferta ligados a um membro: dado financeiro ligado a dado religioso |
 | `informe_envio` | quando o informe foi enviado e o total enviado | |
 | `carta` | tipo, igreja de destino, observação, validade e quem assinou | **sensível** (vínculo com a igreja); apagada junto com o membro |
+| `escala`, `escala_item` | culto, data, função de cada membro, confirmação e motivo do pedido de troca | motivo é texto livre do obreiro; linhas apagadas junto com o membro |
+| `visita`, `visita_participante` | visita de um departamento a outra igreja da rede: data, ocasião, líder, transporte, recado entre pastores e quem do departamento vai | a igreja que recebe vê o nome do líder e só a quantidade de confirmados, nunca a lista; participantes apagados junto com o membro, e o líder fica em branco |
 | `bug_reports` | texto livre | pode conter dado pessoal digitado pelo usuário |
 | Arquivos gerados | PDFs (recibo, informe, carta, carteirinha, relatório) e planilhas (.xlsx) | saem do sistema para o computador do usuário |
 
@@ -89,7 +91,8 @@ Migration `016_lgpd.sql`.
 6. **Retenção.** Tarefa diária na API (`retencaoServices.js`), 5 min depois de subir e a cada 24 h:
    - visitantes com visita há mais de `RETENCAO_VISITANTES_MESES` (24);
    - relatos de problema há mais de `RETENCAO_BUGS_MESES` (12);
-   - registro de atividades há mais de `RETENCAO_AUDITORIA_MESES` (24).
+   - registro de atividades há mais de `RETENCAO_AUDITORIA_MESES` (24);
+   - escalas de cultos e visitas entre igrejas que já passaram há mais de `RETENCAO_ESCALAS_MESES` (12).
    `0` desliga. Os termos avisam que o que foi apagado some dos backups em até 60 dias.
 7. **Registro de atividades (art. 37).** Tabela `auditoria`, sem dado pessoal no texto (o alvo vai
    pelo id). Registra: exportar dados de membro, excluir membro e visitante, importar membros,

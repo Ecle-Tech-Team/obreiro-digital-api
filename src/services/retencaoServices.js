@@ -4,6 +4,7 @@ import banco from '../repository/connection.js';
 //   RETENCAO_VISITANTES_MESES  visitante sem nova visita há mais tempo é apagado (padrão 24)
 //   RETENCAO_BUGS_MESES        relatos de problema (texto livre) (padrão 12)
 //   RETENCAO_AUDITORIA_MESES   registro de atividades (padrão 24)
+//   RETENCAO_ESCALAS_MESES     escalas e visitas entre igrejas que já passaram (padrão 12)
 export function prazos(env = process.env) {
   const meses = (nome, padrao) => {
     const v = env[nome];
@@ -15,17 +16,23 @@ export function prazos(env = process.env) {
     visitantes: meses('RETENCAO_VISITANTES_MESES', 24),
     bugs: meses('RETENCAO_BUGS_MESES', 12),
     auditoria: meses('RETENCAO_AUDITORIA_MESES', 24),
+    escalas: meses('RETENCAO_ESCALAS_MESES', 12),
   };
 }
 
 export function createRetencao(database = banco) {
   async function limpar(p = prazos()) {
     const conn = await database.connect();
-    const apagados = { visitantes: 0, bugs: 0, auditoria: 0 };
+    const apagados = { visitantes: 0, bugs: 0, auditoria: 0, escalas: 0 };
     try {
       if (p.visitantes > 0) [{ affectedRows: apagados.visitantes }] = await conn.query('DELETE FROM visitante WHERE data_visita < DATE_SUB(CURDATE(), INTERVAL ? MONTH)', [p.visitantes]);
       if (p.bugs > 0) [{ affectedRows: apagados.bugs }] = await conn.query('DELETE FROM bug_reports WHERE data_criacao < DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? MONTH)', [p.bugs]);
       if (p.auditoria > 0) [{ affectedRows: apagados.auditoria }] = await conn.query('DELETE FROM auditoria WHERE criado_em < DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? MONTH)', [p.auditoria]);
+      if (p.escalas > 0) {
+        [{ affectedRows: apagados.escalas }] = await conn.query('DELETE FROM escala WHERE data < DATE_SUB(CURDATE(), INTERVAL ? MONTH)', [p.escalas]);
+        const [{ affectedRows: visitas }] = await conn.query('DELETE FROM visita WHERE data < DATE_SUB(CURDATE(), INTERVAL ? MONTH)', [p.escalas]);
+        apagados.escalas += visitas;
+      }
       return apagados;
     } finally { await conn.end(); }
   }

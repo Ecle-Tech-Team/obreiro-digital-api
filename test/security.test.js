@@ -243,3 +243,36 @@ test('acompanhamento de visitantes: igreja da sessão e visitante da própria ig
   assert.deepEqual(await runRequest('POST', '/membro', 1, { id_visitante: 101 }), { status: 200, writes: 1 });
   assert.deepEqual(await runRequest('POST', '/membro', 1, { id_visitante: 201 }), { status: 403, writes: 0 });
 });
+
+test('escalas: pastor monta e ajusta; o obreiro só vê e responde as próprias', async () => {
+  assert.deepEqual(await runRequest('GET', '/escala'), { status: 401, writes: 0 });
+  assert.deepEqual(await runRequest('GET', '/escala', 1), { status: 200, writes: 1 });
+  assert.deepEqual(await runRequest('POST', '/escala', 1, {}), { status: 200, writes: 1 });
+  assert.deepEqual(await runRequest('GET', '/escala', 3), { status: 403, writes: 0 });
+  assert.deepEqual(await runRequest('POST', '/escala', 3, {}), { status: 403, writes: 0 });
+  assert.deepEqual(await runRequest('GET', '/escala/item/5/substitutos', 1), { status: 200, writes: 1 });
+  assert.deepEqual(await runRequest('PUT', '/escala/item/5', 1, { id_membro: 101 }), { status: 200, writes: 1 });
+  assert.deepEqual(await runRequest('PUT', '/escala/item/5/confirmar', 1), { status: 200, writes: 1 });
+  assert.deepEqual(await runRequest('DELETE', '/escala/item/5', 1), { status: 200, writes: 1 });
+  assert.deepEqual(await runRequest('PUT', '/escala/item/5', 3, { id_membro: 101 }), { status: 403, writes: 0 });
+  assert.deepEqual(await runRequest('DELETE', '/escala/item/5', 3), { status: 403, writes: 0 });
+  assert.deepEqual(await runRequest('DELETE', '/escala/item/abc', 1), { status: 403, writes: 0 });
+  assert.deepEqual(await runRequest('DELETE', '/escala/5', 1), { status: 403, writes: 0 });
+  assert.deepEqual(await runRequest('GET', '/escala/minhas', 3), { status: 200, writes: 1 });
+  assert.deepEqual(await runRequest('PUT', '/escala/minhas/5', 3, { acao: 'ok' }), { status: 200, writes: 1 });
+  assert.deepEqual(await runRequest('PUT', '/escala/minhas/x', 3, { acao: 'ok' }), { status: 403, writes: 0 });
+  assert.deepEqual(await runRequest('POST', '/escala/minhas', 3, {}), { status: 403, writes: 0 });
+});
+
+test('visitas entre igrejas: só pastor; o obreiro responde só pela rota dele', async () => {
+  assert.deepEqual(await runRequest('GET', '/visita'), { status: 401, writes: 0 });
+  assert.deepEqual(await runRequest('GET', '/visita', 1), { status: 200, writes: 1 });
+  assert.deepEqual(await runRequest('POST', '/visita', 1, {}), { status: 200, writes: 1 });
+  assert.deepEqual(await runRequest('PUT', '/visita/7/aceitar', 1), { status: 200, writes: 1 });
+  assert.deepEqual(await runRequest('GET', '/visita', 3), { status: 403, writes: 0 });
+  assert.deepEqual(await runRequest('PUT', '/visita/7/aceitar', 3), { status: 403, writes: 0 });
+  assert.deepEqual(await runRequest('PUT', '/visita/x/aceitar', 1), { status: 403, writes: 0 });
+  assert.deepEqual(await runRequest('DELETE', '/visita/7', 1), { status: 403, writes: 0 });
+  assert.deepEqual(await runRequest('PUT', '/escala/minhas/visita/9', 3, { acao: 'vai' }), { status: 200, writes: 1 });
+  assert.deepEqual(await runRequest('PUT', '/escala/minhas/visita/x', 3, { acao: 'vai' }), { status: 403, writes: 0 });
+});

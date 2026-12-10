@@ -207,6 +207,31 @@ export function createSecurityGate(repository) {
         if (request.method === 'POST') return record('membro', request.body.id_membro);
         return deny();
       }
+      // Escalas: a igreja vem da sessão e o serviço confere cada linha e cada membro contra ela.
+      // "minhas" é do próprio obreiro (qualquer cargo); montar e ajustar a escala é do pastor.
+      if (module === 'escala') {
+        if (first === 'minhas') {
+          if (request.method === 'GET' && parts.length === 2) return next();
+          if (request.method === 'PUT' && parts.length === 3 && isId(second)) return next();
+          if (request.method === 'PUT' && parts.length === 4 && second === 'visita' && isId(parts[3])) return next();
+          return deny();
+        }
+        if (!pastor(user)) return deny();
+        if (parts.length === 1 && ['GET', 'POST'].includes(request.method)) return next();
+        if (first === 'item' && isId(second)) {
+          if (parts.length === 3 && ['PUT', 'DELETE'].includes(request.method)) return next();
+          if (parts.length === 4 && request.method === 'GET' && parts[3] === 'substitutos') return next();
+          if (parts.length === 4 && request.method === 'PUT' && parts[3] === 'confirmar') return next();
+        }
+        return deny();
+      }
+      // Visitas entre igrejas da rede: só pastor; o serviço confere a rede e de que lado a igreja está.
+      if (module === 'visita') {
+        if (!pastor(user)) return deny();
+        if (parts.length === 1 && ['GET', 'POST'].includes(request.method)) return next();
+        if (parts.length === 3 && request.method === 'PUT' && isId(first)) return next();
+        return deny();
+      }
       // Registro de atividades: só pastor; a igreja vem da sessão.
       if (module === 'auditoria') return parts.length === 1 && ['GET', 'POST'].includes(request.method) && pastor(user) ? next() : deny();
       if (module === 'cadastro' && request.method === 'GET' && first === 'cadastro' && (parts.length === 2 || (parts.length === 3 && second === 'igreja'))) return next();
