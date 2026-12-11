@@ -1,5 +1,5 @@
 import express from 'express';
-import db, { ACOES, VisitaError, lerNovaData, lerVisita } from '../services/visitasServices.js';
+import db, { ACOES, VisitaError, lerAdicionar, lerMarcacao, lerNovaData, lerVisita } from '../services/visitasServices.js';
 import { hojeBrasilia } from '../helpers/consentimento.js';
 
 // Visitas entre igrejas da rede (aba Congregar). A igreja vem da sessão; só pastores.
@@ -34,6 +34,37 @@ routes.put('/:id_visita/:acao', async (request, response) => {
         const feito = await db.mudar(Number(request.user.id_igreja), Number(id_visita), acao, dados);
         if (!feito) return response.status(409).json({ message: 'Essa visita mudou ou não é da sua igreja. Atualize a página.' });
         response.status(200).json({ ok: true });
+    } catch (error) { falha(response, error); }
+});
+
+// Lista de quem vai: o pastor marca à mão, põe alguém ou tira quem pôs.
+const naoAchou = response => response.status(404).json({ message: 'Pessoa ou visita não encontrada. Atualize a página.' });
+
+routes.post('/:id_visita/participante', async (request, response) => {
+    try {
+        if (!isId(request.params.id_visita)) return naoAchou(response);
+        const feito = await db.adicionar(Number(request.user.id_igreja), Number(request.params.id_visita), lerAdicionar(request.body));
+        if (!feito) return naoAchou(response);
+        response.status(201).json(feito);
+    } catch (error) { falha(response, error); }
+});
+
+routes.put('/:id_visita/participante/:id_part', async (request, response) => {
+    try {
+        const { id_visita, id_part } = request.params;
+        if (!isId(id_visita) || !isId(id_part)) return naoAchou(response);
+        const status = lerMarcacao(request.body);
+        if (!await db.marcar(Number(request.user.id_igreja), Number(id_visita), Number(id_part), status)) return naoAchou(response);
+        response.status(200).json({ id_part: Number(id_part), status });
+    } catch (error) { falha(response, error); }
+});
+
+routes.delete('/:id_visita/participante/:id_part', async (request, response) => {
+    try {
+        const { id_visita, id_part } = request.params;
+        if (!isId(id_visita) || !isId(id_part)) return naoAchou(response);
+        if (!await db.remover(Number(request.user.id_igreja), Number(id_visita), Number(id_part))) return naoAchou(response);
+        response.status(204).end();
     } catch (error) { falha(response, error); }
 });
 

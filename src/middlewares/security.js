@@ -230,6 +230,8 @@ export function createSecurityGate(repository) {
         if (!pastor(user)) return deny();
         if (parts.length === 1 && ['GET', 'POST'].includes(request.method)) return next();
         if (parts.length === 3 && request.method === 'PUT' && isId(first)) return next();
+        if (parts.length === 3 && request.method === 'POST' && isId(first) && second === 'participante') return next();
+        if (parts.length === 4 && ['PUT', 'DELETE'].includes(request.method) && isId(first) && second === 'participante' && isId(parts[3])) return next();
         return deny();
       }
       // Registro de atividades: só pastor; a igreja vem da sessão.

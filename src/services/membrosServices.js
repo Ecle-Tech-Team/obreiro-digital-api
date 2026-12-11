@@ -1,6 +1,8 @@
 import banco from '../repository/connection.js';
 import { garantirLimite, matrizDe } from './limitesServices.js';
 import { virarMembro } from './acompanhamentoServices.js';
+import { sincronizarMembro } from './visitasServices.js';
+import { hojeBrasilia } from '../helpers/consentimento.js';
 
 // vinculo: quando o membro vem de um visitante ({ id_visitante, id_user, autor, hoje }), o visitante passa a "Virou membro".
 async function createMembro(cod_membro, nome, numero, birth, novo_convertido, id_departamento, id_igreja, consentimento = null, responsavel = null, vinculo = null) {
@@ -17,6 +19,7 @@ async function createMembro(cod_membro, nome, numero, birth, novo_convertido, id
         if (id_matriz) await garantirLimite(conn, id_matriz, 'membro');
         const [res] = await conn.query(sql, values);
         if (vinculo) await virarMembro(conn, { ...vinculo, id_igreja, id_membro: res.insertId });
+        if (id_departamento) await sincronizarMembro(conn, res.insertId, id_igreja, hojeBrasilia());
         await conn.commit();
         return res.insertId;
     } catch (error) {
@@ -62,9 +65,18 @@ async function updateMembro(id_membro, cod_membro, nome, numero, birth, novo_con
     const sql = `UPDATE membro SET ${campos.join(', ')} WHERE id_membro = ? AND id_igreja = ?`;
     const values = [...valores, id_membro, id_igreja];
 
+    // As visitas futuras acompanham o departamento novo, na mesma transação.
     const conn = await banco.connect();
-    try { const [result] = await conn.query(sql, values); if (result.affectedRows !== 1) throw new Error('Membro não encontrado.'); }
-    finally { await conn.end(); }
+    try {
+        await conn.beginTransaction();
+        const [result] = await conn.query(sql, values);
+        if (result.affectedRows !== 1) throw new Error('Membro não encontrado.');
+        await sincronizarMembro(conn, id_membro, id_igreja, hojeBrasilia());
+        await conn.commit();
+    } catch (error) {
+        await conn.rollback().catch(() => {});
+        throw error;
+    } finally { await conn.end(); }
 }
 
 // Aniversariantes de um mês (1 a 12) na igreja, em ordem de dia. A data vai como texto

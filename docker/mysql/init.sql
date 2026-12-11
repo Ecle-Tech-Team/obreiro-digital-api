@@ -375,6 +375,7 @@ CREATE TABLE visita (
   id_lider INT NULL,
   transporte ENUM('carro', 'van', 'onibus') NOT NULL,
   saida VARCHAR(150) NULL,
+  perguntar TINYINT(1) NOT NULL DEFAULT 1, -- pergunta no app ao departamento
   status ENUM('aguarda', 'ok', 'sugerida', 'cancelada') NOT NULL,
   sug_data DATE NULL,              -- outra data sugerida pela igreja que recebe
   sug_hora TIME NULL,
@@ -397,6 +398,8 @@ CREATE TABLE visita_participante (
   id_membro INT NOT NULL,
   status ENUM('sem', 'vai', 'nao') NOT NULL DEFAULT 'sem',
   respondido_em DATETIME NULL,
+  refazer TINYINT(1) NOT NULL DEFAULT 0,    -- a data mudou: responder de novo
+  adicionado TINYINT(1) NOT NULL DEFAULT 0, -- posto na lista à mão pelo pastor
   UNIQUE KEY uq_visita_participante (id_visita, id_membro),
   INDEX idx_visita_participante_membro (id_membro),
   CONSTRAINT fk_visita_participante_visita FOREIGN KEY (id_visita) REFERENCES visita(id_visita) ON DELETE CASCADE,
@@ -429,4 +432,5 @@ INSERT INTO schema_migrations (name) VALUES
     ('017_cartas.sql'),
     ('018_visitante_acompanhamento.sql'),
     ('019_escalas.sql'),
-    ('020_visitas.sql');
+    ('020_visitas.sql'),
+    ('021_visita_presenca.sql');

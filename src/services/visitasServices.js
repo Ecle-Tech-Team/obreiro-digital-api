@@ -69,6 +69,39 @@ export function lerPresenca(body) {
   return acao;
 }
 
+// O pastor marca à mão (para quem não tem o app): vai, não vai ou volta a "sem resposta".
+export function lerMarcacao(body) {
+  const status = body?.status;
+  if (!['vai', 'nao', 'sem'].includes(status)) throw new VisitaError('Situação inválida.');
+  return status;
+}
+
+// Pessoa posta na lista à mão pelo pastor.
+export function lerAdicionar(body) {
+  if (!isId(body?.id_membro)) throw new VisitaError('Escolha a pessoa.');
+  const status = body?.status ?? 'vai';
+  if (!['vai', 'sem'].includes(status)) throw new VisitaError('Situação inválida.');
+  return { id_membro: Number(body.id_membro), status };
+}
+
+// Quem entra num departamento passa a ser perguntado nas visitas futuras dele; quem sai deixa de ser,
+// a não ser que já tenha respondido, seja o líder ou tenha sido posto na lista à mão.
+// Roda na conexão (e transação) de quem cadastra ou edita o membro.
+export async function sincronizarMembro(conn, id_membro, id_igreja, hoje) {
+  await conn.query(`DELETE p FROM visita_participante p
+    JOIN visita v ON v.id_visita = p.id_visita
+    JOIN membro m ON m.id_membro = p.id_membro
+    WHERE p.id_membro = ? AND v.id_origem = ? AND v.status <> 'cancelada' AND v.data >= ?
+      AND p.status = 'sem' AND p.adicionado = 0 AND (v.id_lider IS NULL OR v.id_lider <> p.id_membro)
+      AND (m.id_departamento IS NULL OR v.id_departamento IS NULL OR m.id_departamento <> v.id_departamento)`,
+  [id_membro, id_igreja, hoje]);
+  await conn.query(`INSERT IGNORE INTO visita_participante (id_visita, id_membro)
+    SELECT v.id_visita, m.id_membro FROM visita v
+    JOIN membro m ON m.id_departamento = v.id_departamento AND m.id_igreja = v.id_origem
+    WHERE m.id_membro = ? AND v.id_origem = ? AND v.perguntar = 1 AND v.status <> 'cancelada' AND v.data >= ?`,
+  [id_membro, id_igreja, hoje]);
+}
+
 // Igrejas da mesma rede (a matriz e as filiais dela), menos a própria.
 const REDE = `SELECT i.id_igreja, i.nome, i.endereco, i.bairro, i.cidade FROM igreja i
   JOIN igreja eu ON COALESCE(i.id_matriz, i.id_igreja) = COALESCE(eu.id_matriz, eu.id_igreja)
@@ -108,7 +141,7 @@ export function createVisitas(database = banco) {
       ORDER BY v.data, v.hora, v.id_visita`, [own, own, hoje]);
     const nossas = rows.filter(v => v.id_origem === own).map(v => v.id_visita);
     const [parts] = nossas.length
-      ? await conn.query(`SELECT p.id_part, p.id_visita, p.id_membro, m.nome, m.numero AS celular, p.status FROM visita_participante p
+      ? await conn.query(`SELECT p.id_part, p.id_visita, p.id_membro, m.nome, m.numero AS celular, p.status, p.adicionado, p.refazer FROM visita_participante p
           JOIN membro m ON m.id_membro = p.id_membro WHERE p.id_visita IN (?) ORDER BY m.nome`, [nossas])
       : [[]];
     const visitas = rows.map(v => {
@@ -120,7 +153,12 @@ export function createVisitas(database = banco) {
         mensagem: v.mensagem, mensagem_de: v.mensagem_de, endereco: endereco(v),
         vao: Number(v.vao), nao: Number(v.nao), sem: Number(v.sem),
         // A igreja que recebe vê só quantos vêm, não quem.
-        participantes: vai ? parts.filter(p => p.id_visita === v.id_visita).map(({ id_visita, ...p }) => p) : undefined,
+        participantes: vai
+          ? parts.filter(p => p.id_visita === v.id_visita).map(p => ({
+            id_part: p.id_part, id_membro: p.id_membro, nome: p.nome, celular: p.celular, status: p.status,
+            lider: p.id_membro === v.id_lider, adicionado: !!p.adicionado, refazer: !!p.refazer,
+          }))
+          : undefined,
       };
     });
     return { igreja: igreja.nome, rede: rede.map(r => ({ id_igreja: r.id_igreja, nome: r.nome })), departamentos, visitas };
@@ -136,16 +174,16 @@ export function createVisitas(database = banco) {
       if (!dep) throw new VisitaError('Departamento não encontrado nesta igreja.');
       const [[lider]] = await conn.query('SELECT id_membro FROM membro WHERE id_membro = ? AND id_igreja = ?', [dados.id_lider, own]);
       if (!lider) throw new VisitaError('Líder não encontrado nesta igreja.');
-      const [res] = await conn.query(`INSERT INTO visita (id_origem, id_destino, id_departamento, dep_nome, data, hora, ocasiao, id_lider, transporte, saida, status, id_user, criado_em)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP())`,
-        [own, dados.id_destino, dados.id_departamento, dep.nome, dados.data, dados.hora, dados.ocasiao, dados.id_lider, dados.transporte, dados.saida, dados.pedir ? 'aguarda' : 'ok', user.id_user]);
+      const [res] = await conn.query(`INSERT INTO visita (id_origem, id_destino, id_departamento, dep_nome, data, hora, ocasiao, id_lider, transporte, saida, perguntar, status, id_user, criado_em)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP())`,
+        [own, dados.id_destino, dados.id_departamento, dep.nome, dados.data, dados.hora, dados.ocasiao, dados.id_lider, dados.transporte, dados.saida, dados.perguntar ? 1 : 0, dados.pedir ? 'aguarda' : 'ok', user.id_user]);
       const id = res.insertId;
       if (dados.perguntar) {
         await conn.query(`INSERT IGNORE INTO visita_participante (id_visita, id_membro)
           SELECT ?, id_membro FROM membro WHERE id_departamento = ? AND id_igreja = ?`, [id, dados.id_departamento, own]);
       }
-      // O líder vai: entra na lista já confirmado.
-      await conn.query(`INSERT INTO visita_participante (id_visita, id_membro, status, respondido_em) VALUES (?, ?, 'vai', UTC_TIMESTAMP())
+      // O líder vai: entra na lista já confirmado (e à mão, se não for do departamento).
+      await conn.query(`INSERT INTO visita_participante (id_visita, id_membro, status, respondido_em, adicionado) VALUES (?, ?, 'vai', UTC_TIMESTAMP(), 1)
         ON DUPLICATE KEY UPDATE status = 'vai', respondido_em = UTC_TIMESTAMP()`, [id, dados.id_lider]);
       await conn.commit();
       return { id_visita: id };
@@ -156,6 +194,7 @@ export function createVisitas(database = banco) {
   });
 
   // Muda a situação só se a visita for do lado certo (quem vai ou quem recebe) e estiver na situação esperada.
+  // Se a data ou o horário mudam, as respostas voltam a "sem resposta" (menos a do líder) e a pessoa é avisada no app.
   const mudar = (own, id, acao, dados = {}) => comConexao(async conn => {
     const regra = ACOES[acao];
     if (!regra) throw new VisitaError('Ação inválida.');
@@ -167,7 +206,50 @@ export function createVisitas(database = banco) {
       cancelar: ["status = 'cancelada'", []],
     };
     const [set, valores] = SETS[acao];
-    const [res] = await conn.query(`UPDATE visita SET ${set} WHERE id_visita = ? AND ${regra.lado} = ? AND status IN (?)`, [...valores, id, own, regra.de]);
+    try {
+      await conn.beginTransaction();
+      const [[antes]] = await conn.query(`SELECT data, hora FROM visita WHERE id_visita = ? AND ${regra.lado} = ? AND status IN (?) FOR UPDATE`, [id, own, regra.de]);
+      if (!antes) { await conn.rollback(); return false; }
+      await conn.query(`UPDATE visita SET ${set} WHERE id_visita = ?`, [...valores, id]);
+      const [[depois]] = await conn.query('SELECT data, hora FROM visita WHERE id_visita = ?', [id]);
+      if (String(antes.data) !== String(depois.data) || hhmm(antes.hora) !== hhmm(depois.hora)) {
+        await conn.query(`UPDATE visita_participante p JOIN visita v ON v.id_visita = p.id_visita
+          SET p.status = 'sem', p.respondido_em = NULL, p.refazer = 1
+          WHERE p.id_visita = ? AND (v.id_lider IS NULL OR p.id_membro <> v.id_lider)`, [id]);
+      }
+      await conn.commit();
+      return true;
+    } catch (error) {
+      await conn.rollback().catch(() => {});
+      throw error;
+    }
+  });
+
+  // O pastor da igreja que vai marca a presença à mão, põe alguém na lista ou tira quem pôs.
+  const marcar = (own, id, id_part, status) => comConexao(async conn => {
+    const [res] = await conn.query(`UPDATE visita_participante p JOIN visita v ON v.id_visita = p.id_visita
+      SET p.status = ?, p.respondido_em = IF(? = 'sem', NULL, UTC_TIMESTAMP()), p.refazer = 0
+      WHERE p.id_part = ? AND p.id_visita = ? AND v.id_origem = ? AND v.status <> 'cancelada'`, [status, status, id_part, id, own]);
+    return res.affectedRows === 1;
+  });
+
+  const adicionar = (own, id, { id_membro, status }) => comConexao(async conn => {
+    const [[v]] = await conn.query("SELECT id_visita FROM visita WHERE id_visita = ? AND id_origem = ? AND status <> 'cancelada'", [id, own]);
+    if (!v) return null;
+    const [[m]] = await conn.query('SELECT id_membro FROM membro WHERE id_membro = ? AND id_igreja = ?', [id_membro, own]);
+    if (!m) throw new VisitaError('Pessoa não encontrada nesta igreja.');
+    const [[ja]] = await conn.query('SELECT id_part FROM visita_participante WHERE id_visita = ? AND id_membro = ?', [id, id_membro]);
+    if (ja) throw new VisitaError('Essa pessoa já está na lista.');
+    const [res] = await conn.query(`INSERT INTO visita_participante (id_visita, id_membro, status, respondido_em, adicionado)
+      VALUES (?, ?, ?, IF(? = 'sem', NULL, UTC_TIMESTAMP()), 1)`, [id, id_membro, status, status]);
+    return { id_part: res.insertId };
+  });
+
+  // Só sai da lista quem foi posto à mão (e não é o líder); quem é do departamento fica como "não vai".
+  const remover = (own, id, id_part) => comConexao(async conn => {
+    const [res] = await conn.query(`DELETE p FROM visita_participante p JOIN visita v ON v.id_visita = p.id_visita
+      WHERE p.id_part = ? AND p.id_visita = ? AND v.id_origem = ? AND p.adicionado = 1 AND (v.id_lider IS NULL OR p.id_membro <> v.id_lider)`,
+    [id_part, id, own]);
     return res.affectedRows === 1;
   });
 
@@ -176,22 +258,22 @@ export function createVisitas(database = banco) {
 
   // Visitas em que o obreiro foi perguntado se vai.
   const minhas = (user, hoje) => comConexao(async conn => {
-    const [rows] = await conn.query(`SELECT p.id_part, p.status, v.dep_nome, v.data, v.hora, v.ocasiao, v.transporte, v.saida, d.nome AS destino
+    const [rows] = await conn.query(`SELECT p.id_part, p.status, p.refazer, v.status AS situacao, v.dep_nome, v.data, v.hora, v.ocasiao, v.transporte, v.saida, d.nome AS destino
       FROM visita_participante p JOIN visita v ON v.id_visita = p.id_visita JOIN igreja d ON d.id_igreja = v.id_destino
       WHERE v.id_origem = ? AND v.status <> 'cancelada' AND v.data >= ? AND p.id_membro IN (${MEUS})
       ORDER BY v.data, v.hora`, [user.id_igreja, hoje, user.id_user]);
-    return rows.map(r => ({ ...r, hora: hhmm(r.hora), responder_ate: somarDias(r.data, -3) }));
+    return rows.map(r => ({ ...r, refazer: !!r.refazer, hora: hhmm(r.hora), responder_ate: somarDias(r.data, -3) }));
   });
 
   const responder = (user, id_part, acao, hoje) => comConexao(async conn => {
     const [res] = await conn.query(`UPDATE visita_participante p JOIN visita v ON v.id_visita = p.id_visita
-      SET p.status = ?, p.respondido_em = UTC_TIMESTAMP()
+      SET p.status = ?, p.respondido_em = UTC_TIMESTAMP(), p.refazer = 0
       WHERE p.id_part = ? AND v.id_origem = ? AND v.status <> 'cancelada' AND v.data >= ? AND p.id_membro IN (${MEUS})`,
       [acao, id_part, user.id_igreja, hoje, user.id_user]);
     return res.affectedRows === 1 ? { id_part: Number(id_part), status: acao } : null;
   });
 
-  return { painel, criar, mudar, minhas, responder };
+  return { painel, criar, mudar, marcar, adicionar, remover, minhas, responder };
 }
 
 export default createVisitas();
